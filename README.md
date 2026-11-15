@@ -57,8 +57,9 @@ one row there. Each one carries up to 30 headlines.
 
 Every successful fetch is written to `cache.json`, so a closed laptop or a dead
 wifi still has the morning's headlines. `read.json` remembers which links have
-been read and dims them. Both live in `$XDG_STATE_HOME/uutiset`
-(`~/.local/state/uutiset`), along with any language override.
+been read and dims them. Both live in `~/.local/share/uutiset` (Qt's
+`AppDataLocation`, i.e. `$XDG_DATA_HOME/uutiset`), along with any language
+override.
 
 `./build/uutiset --demo` runs on made-up headlines and touches neither file.
 
