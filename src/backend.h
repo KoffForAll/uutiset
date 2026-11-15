@@ -40,6 +40,7 @@ class Backend : public QObject {
     Q_PROPERTY(QVariantList links READ links NOTIFY articlesChanged)
     Q_PROPERTY(QString filter READ filter WRITE setFilter NOTIFY filterChanged)
     Q_PROPERTY(QString search READ search WRITE setSearch NOTIFY searchChanged)
+    Q_PROPERTY(bool showRead READ showRead WRITE setShowRead NOTIFY showReadChanged)
     Q_PROPERTY(QString selectedLink READ selectedLink NOTIFY selectionChanged)
     Q_PROPERTY(QVariantMap current READ current NOTIFY selectionChanged)
     Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
@@ -58,6 +59,8 @@ public:
     void setFilter(const QString &filter);
     QString search() const { return m_search; }
     void setSearch(const QString &search);
+    bool showRead() const { return m_showRead; }
+    void setShowRead(bool show);
     QString selectedLink() const { return m_selectedLink; }
     QVariantMap current() const;
     bool loading() const { return m_loading; }
@@ -72,6 +75,7 @@ public:
     Q_INVOKABLE void openUrl(const QString &url);
     Q_INVOKABLE bool isRead(const QString &link) const;
     Q_INVOKABLE int unreadIn(const QString &group) const;
+    Q_INVOKABLE int readIn(const QString &group) const;
     Q_INVOKABLE int totalIn(const QString &group) const;
     Q_INVOKABLE void loadDemo();
 
@@ -86,6 +90,7 @@ signals:
     void articlesChanged();
     void filterChanged();
     void searchChanged();
+    void showReadChanged();
     void selectionChanged();
     void loadingChanged();
     void statusChanged();
@@ -118,6 +123,8 @@ private:
 
     QString m_filter = "all";
     QString m_search;
+    // Off by default: the list is the inbox of what has not been read yet.
+    bool m_showRead = false;
     QString m_selectedLink;
     bool m_loading = false;
     QString m_status;

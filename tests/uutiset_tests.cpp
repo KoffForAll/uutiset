@@ -45,6 +45,7 @@ private slots:
     void demoNarrowsWithFilterAndSearch();
     void linkOnlySourcesStayLinkOnly();
     void selectionMarksReadAndPersists();
+    void readHeadlinesStayHiddenAndSortLast();
     void savedHeadlinesLoadFromCache();
     void themeFollowsAccent();
     void themeFallsBackWithoutOmarchy();
@@ -234,13 +235,21 @@ void UutisetTests::selectionMarksReadAndPersists() {
         QCOMPARE(backend.unreadIn("all"), 12);
 
         link = backend.articles().first().toMap().value("link").toString();
+        const QString next = backend.articles().at(1).toMap().value("link").toString();
         QVERIFY(!backend.isRead(link));
 
         QSignalSpy selection(&backend, &Backend::selectionChanged);
+        QSignalSpy articles(&backend, &Backend::articlesChanged);
         backend.select(link);
         QCOMPARE(selection.count(), 1);
+        QCOMPARE(articles.count(), 1);
         QVERIFY(backend.isRead(link));
         QCOMPARE(backend.unreadIn("all"), 11);
+        QCOMPARE(backend.readIn("all"), 1);
+        // The headline leaves the list the moment it is read…
+        QCOMPARE(backend.articles().size(), 11);
+        QCOMPARE(backend.articles().first().toMap().value("link").toString(), next);
+        // …while the reading pane keeps the excerpt it was handed.
         QCOMPARE(backend.current().value("link").toString(), link);
     }
 
@@ -251,6 +260,32 @@ void UutisetTests::selectionMarksReadAndPersists() {
     // But the selection itself does not: nothing is marked read on startup.
     QVERIFY(again.selectedLink().isEmpty());
     QCOMPARE(again.articles().size(), 0);
+}
+
+void UutisetTests::readHeadlinesStayHiddenAndSortLast() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    Backend backend(dir.path());
+    backend.loadDemo();
+    QCOMPARE(backend.articles().size(), 12);
+    QCOMPARE(backend.readIn("all"), 0);
+
+    const QString link = backend.articles().first().toMap().value("link").toString();
+    backend.select(link);
+    QCOMPARE(backend.articles().size(), 11);
+
+    // Showing the read ones brings it back at the bottom: unread always first.
+    QSignalSpy articles(&backend, &Backend::articlesChanged);
+    backend.setShowRead(true);
+    QCOMPARE(articles.count(), 1);
+    QCOMPARE(backend.articles().size(), 12);
+    QCOMPARE(backend.articles().last().toMap().value("link").toString(), link);
+    for (int i = 0; i < backend.articles().size() - 1; ++i)
+        QVERIFY(!backend.isRead(backend.articles()[i].toMap().value("link").toString()));
+
+    // And hiding them puts the list back where it was.
+    backend.setShowRead(false);
+    QCOMPARE(backend.articles().size(), 11);
 }
 
 void UutisetTests::savedHeadlinesLoadFromCache() {

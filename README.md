@@ -42,10 +42,11 @@ one row there. Each one carries up to 30 headlines.
 
 | Key | |
 |---|---|
-| `j` / `k` or `↓` / `↑` | next / previous headline |
+| `j` / `k` or `↓` / `↑` | next / previous headline (opening one marks it read) |
 | `PageDown` / `PageUp` | eight at a time |
 | `Enter` / `Space` | open the story on the publisher's site |
 | `1` `2` `3` | all · Finland · world |
+| `u` | show or hide the read headlines (they sort last) |
 | `/` | search headlines (title, excerpt, publisher) |
 | `Esc` | leave the search, then clear the selection |
 | `r` | fetch the feeds again |
@@ -56,8 +57,10 @@ one row there. Each one carries up to 30 headlines.
 ## Offline
 
 Every successful fetch is written to `cache.json`, so a closed laptop or a dead
-wifi still has the morning's headlines. `read.json` remembers which links have
-been read and dims them. Both live in `~/.local/share/uutiset` (Qt's
+wifi still has the morning's headlines. Selecting a headline marks it read and
+it leaves the list; `read.json` remembers which links have been read, so they
+stay gone after a restart. Press `u` to bring them back, dimmed and below the
+unread ones. Both live in `~/.local/share/uutiset` (Qt's
 `AppDataLocation`, i.e. `$XDG_DATA_HOME/uutiset`), along with any language
 override.
 

@@ -176,6 +176,15 @@ void Backend::setSearch(const QString &search) {
     emit articlesChanged();
 }
 
+void Backend::setShowRead(bool show) {
+    if (show == m_showRead)
+        return;
+    m_showRead = show;
+    emit showReadChanged();
+    rebuild();
+    emit articlesChanged();
+}
+
 QVariantMap Backend::current() const {
     if (m_selectedLink.isEmpty())
         return {};
@@ -186,6 +195,10 @@ QVariantMap Backend::current() const {
 }
 
 bool Backend::matches(const FeedItem &item) const {
+    // Read headlines drop out of the list; the marker is in read.json, so they
+    // stay gone the next time the app starts too.
+    if (!m_showRead && m_read.contains(item.link))
+        return false;
     if (m_filter != QLatin1String("all") && sourceGroup(item.sourceId) != m_filter)
         return false;
     if (m_search.isEmpty())
@@ -322,10 +335,22 @@ void Backend::rebuild() {
         m_items.append(item);
     }
 
-    QVariantList visible;
+    QList<FeedItem> visibleItems;
+    visibleItems.reserve(m_items.size());
     for (const auto &item : std::as_const(m_items))
         if (matches(item))
-            visible.append(itemMap(item));
+            visibleItems.append(item);
+
+    // Unread first, and within each half the feeds' own newest-first order.
+    // This only shows when the read headlines are switched on; by default the
+    // list is nothing but unread ones.
+    std::stable_partition(visibleItems.begin(), visibleItems.end(),
+                          [this](const FeedItem &item) { return !m_read.contains(item.link); });
+
+    QVariantList visible;
+    visible.reserve(visibleItems.size());
+    for (const auto &item : std::as_const(visibleItems))
+        visible.append(itemMap(item));
     m_articles = visible;
 
     // The selection outlives a filter change: the article stays in m_items and
@@ -349,17 +374,27 @@ void Backend::selectSource(const QString &link) {
     const bool changed = link != m_selectedLink;
     m_selectedLink = link;
 
-    // Seeing the excerpt is reading it; the list and the counts follow.
+    // Seeing the excerpt is reading it: the headline leaves the list, and the
+    // marker reaches read.json before anything else can go wrong, so it is
+    // still gone after a restart.
+    bool marked = false;
     if (!m_read.contains(link)) {
         m_read.insert(link);
         m_readOrder.prepend(link);
         while (m_readOrder.size() > kReadHistory)
             m_read.remove(m_readOrder.takeLast());
         saveRead();
+        marked = true;
     }
 
     if (changed)
         emit selectionChanged();
+    if (marked) {
+        // The visible list and the counts follow. current() still finds the
+        // item in m_items, so the reading pane keeps the excerpt it was given.
+        rebuild();
+        emit articlesChanged();
+    }
     bump();
 }
 
@@ -399,6 +434,15 @@ int Backend::totalIn(const QString &group) const {
     for (const auto &item : std::as_const(m_items))
         if (group == QLatin1String("all") || sourceGroup(item.sourceId) == group)
             ++count;
+    return count;
+}
+
+int Backend::readIn(const QString &group) const {
+    int count = 0;
+    for (const auto &item : std::as_const(m_items))
+        if (group == QLatin1String("all") || sourceGroup(item.sourceId) == group)
+            if (m_read.contains(item.link))
+                ++count;
     return count;
 }
 

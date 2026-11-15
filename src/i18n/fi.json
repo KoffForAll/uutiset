@@ -38,6 +38,12 @@
   "j/k move": "j/k liiku",
   "Enter open": "Enter avaa",
   "/ search": "/ hae",
+  "u read": "u luetut",
   "r refresh": "r päivitä",
-  "? keys": "? näppäimet"
+  "? keys": "? näppäimet",
+  "All caught up": "Kaikki luettu",
+  "Press u to show what you have read.": "Paina u näyttääksesi luetut.",
+  "Show or hide the read headlines": "Näytä tai piilota luetut otsikot",
+  "Read shown": "Luetut näkyvät",
+  "Unread only": "Vain lukemattomat"
 }

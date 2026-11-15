@@ -58,6 +58,7 @@ Item {
                     { keys: "Enter", what: qsTr("Open the original story") },
                     { keys: "/", what: qsTr("Search the headlines") },
                     { keys: "r", what: qsTr("Refresh the feeds") },
+                    { keys: "u", what: qsTr("Show or hide the read headlines") },
                     { keys: "l", what: qsTr("Switch language") },
                     { keys: "Esc", what: qsTr("Clear the search, then the selection") },
                     { keys: "?", what: qsTr("Show or hide this list") },

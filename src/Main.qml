@@ -38,6 +38,14 @@ ApplicationWindow {
         var stamp = backend.stamp
         return backend.unreadIn("world")
     }
+    readonly property int totalAll: {
+        var stamp = backend.stamp
+        return backend.totalIn("all")
+    }
+    readonly property int readAll: {
+        var stamp = backend.stamp
+        return backend.readIn("all")
+    }
     readonly property var linkSources: {
         var stamp = backend.stamp
         return backend.links
@@ -53,25 +61,42 @@ ApplicationWindow {
         return -1
     }
 
+    // Selecting a headline marks it read, and a read headline drops out of the
+    // list. `lastIndex` is what is left of the row that just left, so j and k
+    // continue from where it stood instead of jumping back to the top.
+    property int lastIndex: -1
+
     function choose(index) {
         var items = backend.articles
         if (index < 0 || index >= items.length)
             return
+        lastIndex = index
+        // The row is read as it is chosen, so with the read headlines shown it
+        // moves down to its new place. The list stays put and the next unread
+        // headline slides up into the spot instead of the view chasing it.
+        holdList = true
         backend.select(items[index].link)
-        headlineList.positionViewAtIndex(index, ListView.Contain)
+        Qt.callLater(function() { win.holdList = false })
+        headlineList.positionViewAtIndex(Math.min(index, items.length - 1), ListView.Contain)
     }
 
-    // j and k keep the selection inside the list, even after a filter change
-    // hid the article that was being read.
+    // j and k keep the selection inside the list, even while the row that was
+    // just read is on its way out of it.
     function step(delta) {
         var items = backend.articles
         if (items.length === 0)
             return
         var index = articleIndex(backend.selectedLink)
-        if (index < 0)
+        if (index >= 0) {
+            index += delta
+        } else if (lastIndex >= 0) {
+            // delta > 0 is the row that took over the old one's place; the
+            // other direction starts one above it.
+            index = delta > 0 ? lastIndex + delta - 1 : lastIndex + delta
+        } else {
             index = delta > 0 ? 0 : items.length - 1
-        else
-            index = Math.max(0, Math.min(items.length - 1, index + delta))
+        }
+        index = Math.max(0, Math.min(items.length - 1, index))
         choose(index)
     }
 
@@ -105,10 +130,23 @@ ApplicationWindow {
     }
 
     // Keep the chosen headline in view when the feeds or the filter change.
+    // Showing or hiding the read headlines is the one change that must not
+    // move the list: they come back at the bottom, far from where the reader
+    // is, and being thrown down there looks like the list broke.
+    property bool holdList: false
+
     function syncList() {
+        if (holdList)
+            return
         var index = articleIndex(backend.selectedLink)
         if (index >= 0)
             headlineList.positionViewAtIndex(index, ListView.Contain)
+    }
+
+    function toggleRead() {
+        holdList = true
+        backend.showRead = !backend.showRead
+        Qt.callLater(function() { win.holdList = false })
     }
 
     Connections {
@@ -159,6 +197,7 @@ ApplicationWindow {
     Shortcut { sequence: "r"; enabled: !win.typing; context: Qt.ApplicationShortcut; onActivated: backend.refresh() }
     Shortcut { sequence: "/"; enabled: !win.typing; context: Qt.ApplicationShortcut; onActivated: win.focusSearch() }
     Shortcut { sequence: "l"; enabled: !win.typing; context: Qt.ApplicationShortcut; onActivated: translator.cycleLanguage() }
+    Shortcut { sequence: "u"; enabled: !win.typing; context: Qt.ApplicationShortcut; onActivated: win.toggleRead() }
     Shortcut { sequence: "1"; enabled: !win.typing; context: Qt.ApplicationShortcut; onActivated: backend.filter = "all" }
     Shortcut { sequence: "2"; enabled: !win.typing; context: Qt.ApplicationShortcut; onActivated: backend.filter = "local" }
     Shortcut { sequence: "3"; enabled: !win.typing; context: Qt.ApplicationShortcut; onActivated: backend.filter = "world" }
@@ -351,7 +390,7 @@ ApplicationWindow {
                                 var stamp = backend.stamp
                                 return backend.isRead(modelData.link)
                             }
-                            onActivated: backend.select(modelData.link)
+                            onActivated: win.choose(index)
                         }
                     }
 
@@ -364,9 +403,15 @@ ApplicationWindow {
                         Text {
                             width: parent.width
                             horizontalAlignment: Text.AlignHCenter
-                            text: backend.loading ? qsTr("Loading feeds…")
-                                                  : backend.search !== "" ? qsTr("No headline matches “%1”").arg(backend.search)
-                                                                          : qsTr("No headlines yet")
+                            text: {
+                                if (backend.loading)
+                                    return qsTr("Loading feeds…")
+                                if (backend.search !== "")
+                                    return qsTr("No headline matches “%1”").arg(backend.search)
+                                if (win.totalAll === 0)
+                                    return qsTr("No headlines yet")
+                                return qsTr("All caught up")
+                            }
                             color: "#9aa0a9"
                             font.pixelSize: 13
                             wrapMode: Text.WordWrap
@@ -376,7 +421,10 @@ ApplicationWindow {
                             width: parent.width
                             horizontalAlignment: Text.AlignHCenter
                             visible: !backend.loading
-                            text: backend.search !== "" ? qsTr("Press Esc to clear the search.") : qsTr("Press r to fetch the feeds.")
+                            text: backend.search !== "" ? qsTr("Press Esc to clear the search.")
+                                  : (win.totalAll > 0 && !backend.showRead)
+                                    ? qsTr("Press u to show what you have read.")
+                                    : qsTr("Press r to fetch the feeds.")
                             color: "#5f656e"
                             font.pixelSize: 11
                             wrapMode: Text.WordWrap
@@ -416,8 +464,8 @@ ApplicationWindow {
                     Text {
                         Layout.alignment: Qt.AlignVCenter
                         text: qsTr("j/k move") + "   ·   " + qsTr("Enter open") + "   ·   "
-                              + qsTr("/ search") + "   ·   " + qsTr("r refresh") + "   ·   "
-                              + qsTr("? keys")
+                              + qsTr("/ search") + "   ·   " + qsTr("u read") + "   ·   "
+                              + qsTr("r refresh") + "   ·   " + qsTr("? keys")
                         color: "#5f656e"
                         font.pixelSize: 10
                         elide: Text.ElideRight
@@ -425,6 +473,14 @@ ApplicationWindow {
 
                     Item {
                         Layout.fillWidth: true
+                    }
+
+                    Chip {
+                        Layout.alignment: Qt.AlignVCenter
+                        label: backend.showRead ? qsTr("Read shown") : qsTr("Unread only")
+                        count: backend.showRead ? win.readAll : -1
+                        current: backend.showRead
+                        onActivated: win.toggleRead()
                     }
 
                     Chip {
