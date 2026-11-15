@@ -1,0 +1,14 @@
+<RCC>
+    <qresource prefix="/">
+        <file alias="Main.qml">Main.qml</file>
+        <file alias="ArticlePane.qml">ArticlePane.qml</file>
+        <file alias="Chip.qml">Chip.qml</file>
+        <file alias="HeadlineRow.qml">HeadlineRow.qml</file>
+        <file alias="RelativeTime.qml">RelativeTime.qml</file>
+        <file alias="ShortcutOverlay.qml">ShortcutOverlay.qml</file>
+        <file alias="format.js">format.js</file>
+        <file alias="demo.json">demo.json</file>
+        <file alias="i18n/en.json">i18n/en.json</file>
+        <file alias="i18n/fi.json">i18n/fi.json</file>
+    </qresource>
+</RCC>

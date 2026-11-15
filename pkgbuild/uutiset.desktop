@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Uutiset maailmalta
+Name[fi]=Uutiset maailmalta
+Comment=Read Finnish and world news headlines
+Comment[fi]=Lue kotimaiset ja maailman uutisotsikot
+Exec=uutiset
+Icon=uutiset
+Terminal=false
+Categories=Network;News;
+StartupWMClass=uutiset

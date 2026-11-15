@@ -1,0 +1,133 @@
+// uutiset — a keyboard-first reader for Finnish and world RSS feeds.
+
+#pragma once
+
+#include <QDateTime>
+#include <QHash>
+#include <QList>
+#include <QNetworkAccessManager>
+#include <QObject>
+#include <QSet>
+#include <QStringList>
+#include <QVariantList>
+#include <QVariantMap>
+
+class QNetworkReply;
+
+// One source the app reads. A source either has a feed or, when the site has
+// no usable feed any more, only a link that opens in the browser.
+struct FeedSource {
+    QString id;
+    QString name;
+    QString badge;
+    QString group; // "local" for Finland, "world" for everything else
+    QString feed;
+    QString link;
+};
+
+struct FeedItem {
+    QString sourceId;
+    QString title;
+    QString summary;
+    QString link;
+    QString image;
+    QDateTime published;
+};
+
+class Backend : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(QVariantList articles READ articles NOTIFY articlesChanged)
+    Q_PROPERTY(QVariantList links READ links NOTIFY articlesChanged)
+    Q_PROPERTY(QString filter READ filter WRITE setFilter NOTIFY filterChanged)
+    Q_PROPERTY(QString search READ search WRITE setSearch NOTIFY searchChanged)
+    Q_PROPERTY(QString selectedLink READ selectedLink NOTIFY selectionChanged)
+    Q_PROPERTY(QVariantMap current READ current NOTIFY selectionChanged)
+    Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
+    Q_PROPERTY(QString status READ status NOTIFY statusChanged)
+    Q_PROPERTY(QString lastUpdated READ lastUpdated NOTIFY statusChanged)
+    Q_PROPERTY(int stamp READ stamp NOTIFY stampChanged)
+
+public:
+    // `stateDirectory` holds the offline cache and the read markers; tests and
+    // the screenshot harness pass a temporary one instead of the real spot.
+    explicit Backend(const QString &stateDirectory = {}, QObject *parent = nullptr);
+
+    QVariantList articles() const { return m_articles; }
+    QVariantList links() const;
+    QString filter() const { return m_filter; }
+    void setFilter(const QString &filter);
+    QString search() const { return m_search; }
+    void setSearch(const QString &search);
+    QString selectedLink() const { return m_selectedLink; }
+    QVariantMap current() const;
+    bool loading() const { return m_loading; }
+    QString status() const { return m_status; }
+    QString lastUpdated() const { return m_lastUpdated; }
+    int stamp() const { return m_stamp; }
+
+    Q_INVOKABLE void refresh();
+    Q_INVOKABLE void select(const QString &link);
+    Q_INVOKABLE void clearSelection();
+    Q_INVOKABLE void openCurrent();
+    Q_INVOKABLE void openUrl(const QString &url);
+    Q_INVOKABLE bool isRead(const QString &link) const;
+    Q_INVOKABLE int unreadIn(const QString &group) const;
+    Q_INVOKABLE int totalIn(const QString &group) const;
+    Q_INVOKABLE void loadDemo();
+
+    // Parses one feed body. Static so tests can feed it the fixtures without a
+    // network or a Backend.
+    static QList<FeedItem> parseFeed(const QByteArray &data, const QString &sourceId,
+                                     QString *error = nullptr);
+    static QDateTime parseDate(const QString &raw);
+    static QString plainText(const QString &html);
+
+signals:
+    void articlesChanged();
+    void filterChanged();
+    void searchChanged();
+    void selectionChanged();
+    void loadingChanged();
+    void statusChanged();
+    void stampChanged();
+
+private:
+    void fetch(const FeedSource &source);
+    void finished(const QString &sourceId, QNetworkReply *reply);
+    void mergeSource(const QString &sourceId, const QList<FeedItem> &items);
+    void rebuild();
+    void loadCache();
+    void saveCache() const;
+    void loadRead();
+    void saveRead();
+    void selectSource(const QString &link);
+    void bump();
+
+    QString sourceName(const QString &id) const;
+    QString sourceBadge(const QString &id) const;
+    QString sourceGroup(const QString &id) const;
+    QString groupLabel(const QString &group) const;
+    bool matches(const FeedItem &item) const;
+    QVariantMap itemMap(const FeedItem &item) const;
+
+    QString m_stateDirectory;
+    QList<FeedSource> m_sources;
+    QHash<QString, QList<FeedItem>> m_bySource;
+    QList<FeedItem> m_items;
+    QVariantList m_articles;
+
+    QString m_filter = "all";
+    QString m_search;
+    QString m_selectedLink;
+    bool m_loading = false;
+    QString m_status;
+    QString m_lastUpdated;
+    int m_stamp = 0;
+
+    QList<QString> m_readOrder;
+    QSet<QString> m_read;
+
+    QNetworkAccessManager m_network;
+    int m_pending = 0;
+    QStringList m_failed;
+};

@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss xmlns:atom="http://www.w3.org/2005/Atom" xmlns:iltalehti="https://www.iltalehti.fi/rss" xmlns:media="http://search.yahoo.com/mrss/" version="2.0">
+  <channel>
+    <atom:link href="https://www.iltalehti.fi/rss" rel="self" type="application/rss+xml"/>
+    <title>Iltalehti.fi tuoreimmat uutiset - Uutiset</title>
+    <link>https://www.iltalehti.fi/</link>
+    <description>Iltalehden 20 tuoreinta uutista - Uutiset</description>
+    <language>fi</language>
+    <docs>https://validator.w3.org/feed/docs/rss2.html</docs>
+    <lastBuildDate>Sun, 15 Nov 2026 08:55:46 +0200</lastBuildDate>
+    <item>
+      <title>Jos pidät kesämökkiä tällä tavalla, se voi joutua EU:n hampaisiin – Suomi antoi harvinaisen ukaasin</title>
+      <link>https://www.iltalehti.fi/politiikka/a/acf8c36c-276e-455e-ae1d-d379e6fe08e1?utm_source=rss</link>
+      <guid isPermaLink="false">acf8c36c-276e-455e-ae1d-d379e6fe08e1</guid>
+      <enclosure url="https://img.ilcdn.fi/111FatonGLk3c8vTz5PozWppZnI=/1024x640/top/img-s3.ilcdn.fi/3ed4be4ba19d3f2bfe84203d6576f9ce04a21fcac38e38bdc8ff851ca63aadb5.jpg" length="40000" type="image/jpeg"/>
+      <media:content url="https://img.ilcdn.fi/111FatonGLk3c8vTz5PozWppZnI=/1024x640/top/img-s3.ilcdn.fi/3ed4be4ba19d3f2bfe84203d6576f9ce04a21fcac38e38bdc8ff851ca63aadb5.jpg" type="image/jpeg" height="640" width="1024">
+        <media:credit></media:credit>
+        <media:description type="plain"></media:description>
+      </media:content>
+      <category>politiikka</category>
+      <iltalehti:primary_category>uutiset</iltalehti:primary_category>
+      <pubDate>Sun, 15 Nov 2026 08:09:56 +0200</pubDate>
+      <description>Tästä on kyse EU:n asetusluonnoksessa, joka pyrkii suitsimaan Airbnb-vuokrausta metropoleissa. Suomi antaa EU:n perussopimukseen pohjautuvan virallisen toissijaisuushuomautuksen unionille. Syynä on EU-komission asetusehdotus, joka koskee kohtuuhintaista asumista ja voisi teoriassa myöhemmin tulla sovelletuksi suomalaisiin kesämökkien omistajiin. Huomautus on harvinainen toimi, joka on tehty Suomessa tiettävästi vain neljä kertaa ennen tätä syksyä.</description>
+    </item>
+    <item>
+      <title>Heidin poika kuoli sairaalassa – Äidin löytämä salainen teksti paljasti totuuden</title>
+      <link>https://www.iltalehti.fi/kotimaa/a/09df8b9f-f598-4998-aedd-c0b8b0f2ca27?utm_source=rss</link>
+      <guid isPermaLink="false">09df8b9f-f598-4998-aedd-c0b8b0f2ca27</guid>
+      <enclosure url="https://img.ilcdn.fi/MuHdL2356BY2d-dRNJIN7hnjGHw=/1024x640/top/img-s3.ilcdn.fi/fd4343a44728390782b3dba596f11a1ce803a889dbea24093f24c470c6435c64.jpg" length="40000" type="image/jpeg"/>
+      <media:content url="https://img.ilcdn.fi/MuHdL2356BY2d-dRNJIN7hnjGHw=/1024x640/top/img-s3.ilcdn.fi/fd4343a44728390782b3dba596f11a1ce803a889dbea24093f24c470c6435c64.jpg" type="image/jpeg" height="640" width="1024">
+        <media:credit></media:credit>
+        <media:description type="plain"></media:description>
+      </media:content>
+      <category>kotimaa</category>
+      <iltalehti:primary_category>uutiset</iltalehti:primary_category>
+      <pubDate>Sun, 15 Nov 2026 08:04:24 +0200</pubDate>
+      <description>Järvenpääläinen Heidi kaivaa pienen muovipussin esiin. Sen sisällä on nippu vaaleita hiuksia, jotka kuuluivat hänen esikoispojalleen. Nyt Casperia ei enää ole. Poika kuoli sairaalassa. Heidi kokee, että se olisi voinut olla estettävissä. Sairaalasängyssä hätkähdyttävän laiha hahmo värittää Pokémon-värityskirjaa. Vierellä lepää dinosauruspehmolelu tuomassa turvaa.  ”Äiti, vietkö mut pian kotiin?” poika pyysi myöhemmin.</description>
+    </item>
+    <item>
+      <title>Media: Venäjällä vaatimus Britannian ydinaseista – IL seuraa sotaa</title>
+      <link>https://www.iltalehti.fi/ulkomaat/a/758b4ebc-823a-4c47-9079-e5f67b44633b?utm_source=rss</link>
+      <guid isPermaLink="false">758b4ebc-823a-4c47-9079-e5f67b44633b</guid>
+      <enclosure url="https://img.ilcdn.fi/JlaYS09ayefAi99CIHWrreUyz3E=/1024x640/top/img-s3.ilcdn.fi/6694a7207e21cf23dcc168e85bca9cedf2e64666f4f678432dcd612077f01e5f.jpg" length="40000" type="image/jpeg"/>
+      <media:content url="https://img.ilcdn.fi/JlaYS09ayefAi99CIHWrreUyz3E=/1024x640/top/img-s3.ilcdn.fi/6694a7207e21cf23dcc168e85bca9cedf2e64666f4f678432dcd612077f01e5f.jpg" type="image/jpeg" height="640" width="1024">
+        <media:credit></media:credit>
+        <media:description type="plain"></media:description>
+      </media:content>
+      <category>ulkomaat</category>
+      <iltalehti:primary_category>uutiset</iltalehti:primary_category>
+      <pubDate>Fri, 23 Jan 2026 10:22:41 +0200</pubDate>
+      <description>Iltalehti seuraa Ukrainan sotaa ja sen seurauksia hetki hetkeltä. Aiemmat liveseurannat löydät täältä, täältä, täältä, täältä, täältä, täältä ja täältä.</description>
+    </item></channel></rss>

@@ -1,0 +1,446 @@
+// uutiset — headlines from Finland and the world on the left, the story the
+// feed tells about it on the right.
+
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Controls.Material
+import QtQuick.Layouts
+
+ApplicationWindow {
+    id: win
+
+    width: 1120
+    height: 780
+    minimumWidth: 800
+    minimumHeight: 520
+    visible: true
+    title: "Uutiset maailmalta"
+    color: "#0b0c0f"
+
+    Material.theme: Material.Dark
+    Material.accent: theme.accent
+    Material.roundedScale: theme.radius
+
+    property bool helpVisible: false
+
+    // Counts and read markers are plain C++ calls, so every binding that uses
+    // them also reads `stamp` — the counter the backend bumps whenever the
+    // lists or the read history change.
+    readonly property int unreadAll: {
+        var stamp = backend.stamp
+        return backend.unreadIn("all")
+    }
+    readonly property int unreadLocal: {
+        var stamp = backend.stamp
+        return backend.unreadIn("local")
+    }
+    readonly property int unreadWorld: {
+        var stamp = backend.stamp
+        return backend.unreadIn("world")
+    }
+    readonly property var linkSources: {
+        var stamp = backend.stamp
+        return backend.links
+    }
+
+    function articleIndex(link) {
+        if (!link)
+            return -1
+        var items = backend.articles
+        for (var i = 0; i < items.length; ++i)
+            if (items[i].link === link)
+                return i
+        return -1
+    }
+
+    function choose(index) {
+        var items = backend.articles
+        if (index < 0 || index >= items.length)
+            return
+        backend.select(items[index].link)
+        headlineList.positionViewAtIndex(index, ListView.Contain)
+    }
+
+    // j and k keep the selection inside the list, even after a filter change
+    // hid the article that was being read.
+    function step(delta) {
+        var items = backend.articles
+        if (items.length === 0)
+            return
+        var index = articleIndex(backend.selectedLink)
+        if (index < 0)
+            index = delta > 0 ? 0 : items.length - 1
+        else
+            index = Math.max(0, Math.min(items.length - 1, index + delta))
+        choose(index)
+    }
+
+    function openCurrent() {
+        if (backend.selectedLink !== "")
+            backend.openCurrent()
+    }
+
+    function focusSearch() {
+        searchField.forceActiveFocus()
+        searchField.selectAll()
+    }
+
+    function leaveSearch() {
+        searchField.text = ""
+        backend.search = ""
+        searchField.focus = false
+        win.contentItem.forceActiveFocus()
+    }
+
+    function back() {
+        if (win.helpVisible) {
+            win.helpVisible = false
+            return
+        }
+        if (searchField.activeFocus || searchField.text !== "" || backend.search !== "") {
+            win.leaveSearch()
+            return
+        }
+        backend.clearSelection()
+    }
+
+    // Keep the chosen headline in view when the feeds or the filter change.
+    function syncList() {
+        var index = articleIndex(backend.selectedLink)
+        if (index >= 0)
+            headlineList.positionViewAtIndex(index, ListView.Contain)
+    }
+
+    Connections {
+        target: backend
+        function onArticlesChanged() {
+            Qt.callLater(win.syncList)
+        }
+    }
+
+    // One key per job, all of them only while the search box is not taking
+    // text — a headline reader should never eat the letters of a search.
+    readonly property bool typing: searchField.activeFocus
+
+    Shortcut { sequence: "q"; enabled: !win.typing; context: Qt.ApplicationShortcut; onActivated: Qt.quit() }
+    Shortcut { sequence: "?"; context: Qt.ApplicationShortcut; onActivated: win.helpVisible = !win.helpVisible }
+    Shortcut { sequence: "Escape"; context: Qt.ApplicationShortcut; onActivated: win.back() }
+
+    Shortcut {
+        sequences: ["j", "Down"]
+        enabled: !win.typing
+        context: Qt.ApplicationShortcut
+        onActivated: win.step(1)
+    }
+    Shortcut {
+        sequences: ["k", "Up"]
+        enabled: !win.typing
+        context: Qt.ApplicationShortcut
+        onActivated: win.step(-1)
+    }
+    Shortcut {
+        sequences: ["PageDown"]
+        enabled: !win.typing
+        context: Qt.ApplicationShortcut
+        onActivated: win.step(8)
+    }
+    Shortcut {
+        sequences: ["PageUp"]
+        enabled: !win.typing
+        context: Qt.ApplicationShortcut
+        onActivated: win.step(-8)
+    }
+    Shortcut {
+        sequences: ["Return", "Enter", "Space"]
+        enabled: !win.typing
+        context: Qt.ApplicationShortcut
+        onActivated: win.openCurrent()
+    }
+    Shortcut { sequence: "r"; enabled: !win.typing; context: Qt.ApplicationShortcut; onActivated: backend.refresh() }
+    Shortcut { sequence: "/"; enabled: !win.typing; context: Qt.ApplicationShortcut; onActivated: win.focusSearch() }
+    Shortcut { sequence: "l"; enabled: !win.typing; context: Qt.ApplicationShortcut; onActivated: translator.cycleLanguage() }
+    Shortcut { sequence: "1"; enabled: !win.typing; context: Qt.ApplicationShortcut; onActivated: backend.filter = "all" }
+    Shortcut { sequence: "2"; enabled: !win.typing; context: Qt.ApplicationShortcut; onActivated: backend.filter = "local" }
+    Shortcut { sequence: "3"; enabled: !win.typing; context: Qt.ApplicationShortcut; onActivated: backend.filter = "world" }
+
+    // Right-to-left languages mirror the window; the Translator sets the
+    // application's layout direction.
+    Item {
+        anchors.fill: parent
+        LayoutMirroring.enabled: Qt.application.layoutDirection === Qt.RightToLeft
+        LayoutMirroring.childrenInherit: true
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 0
+
+            // ── Header ────────────────────────────────────────────────────
+            Item {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 64
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 22
+                    anchors.rightMargin: 20
+                    spacing: 14
+
+                    Column {
+                        Layout.alignment: Qt.AlignVCenter
+                        spacing: 3
+
+                        Text {
+                            text: "Uutiset maailmalta"
+                            color: "#f2f4f8"
+                            font.pixelSize: 17
+                            font.weight: Font.DemiBold
+                        }
+
+                        Text {
+                            text: {
+                                var status = backend.status
+                                if (backend.lastUpdated !== "")
+                                    status += " · " + qsTr("updated %1").arg(backend.lastUpdated)
+                                return status
+                            }
+                            color: backend.loading ? theme.accent : "#767c85"
+                            font.pixelSize: 11
+                        }
+                    }
+
+                    Item {
+                        Layout.fillWidth: true
+                    }
+
+                    TextField {
+                        id: searchField
+                        Layout.preferredWidth: 200
+                        Layout.alignment: Qt.AlignVCenter
+                        placeholderText: qsTr("Search headlines")
+                        font.pixelSize: 12
+                        selectByMouse: true
+                        onTextChanged: backend.search = text
+                    }
+
+                    Button {
+                        Layout.alignment: Qt.AlignVCenter
+                        text: qsTr("Refresh")
+                        enabled: !backend.loading
+                        flat: true
+                        onClicked: backend.refresh()
+                    }
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 1
+                color: "#1a1e24"
+            }
+
+            // ── Filters and the sites that only have a front page ──────────
+            Item {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 46
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 20
+                    anchors.rightMargin: 20
+                    spacing: 8
+
+                    Chip {
+                        label: qsTr("All")
+                        count: win.unreadAll
+                        current: backend.filter === "all"
+                        onActivated: backend.filter = "all"
+                    }
+                    Chip {
+                        label: qsTr("Finland")
+                        count: win.unreadLocal
+                        current: backend.filter === "local"
+                        onActivated: backend.filter = "local"
+                    }
+                    Chip {
+                        label: qsTr("World")
+                        count: win.unreadWorld
+                        current: backend.filter === "world"
+                        onActivated: backend.filter = "world"
+                    }
+
+                    Item {
+                        Layout.fillWidth: true
+                    }
+
+                    Text {
+                        Layout.alignment: Qt.AlignVCenter
+                        visible: linkRepeater.count > 0
+                        text: qsTr("Links:")
+                        color: "#5f656e"
+                        font.pixelSize: 11
+                    }
+
+                    Repeater {
+                        id: linkRepeater
+                        model: win.linkSources
+
+                        Rectangle {
+                            Layout.alignment: Qt.AlignVCenter
+                            implicitWidth: linkLabel.implicitWidth + 18
+                            implicitHeight: 24
+                            radius: Math.min(6, Math.max(3, theme.radius))
+                            color: linkHover.hovered ? "#191c22" : "transparent"
+                            border.width: 1
+                            border.color: linkHover.hovered ? "#2e333c" : "#20242b"
+
+                            Text {
+                                id: linkLabel
+                                anchors.centerIn: parent
+                                text: modelData.name + " ↗"
+                                color: linkHover.hovered ? "#d6dae1" : "#9aa0a9"
+                                font.pixelSize: 11
+                            }
+
+                            HoverHandler {
+                                id: linkHover
+                                cursorShape: Qt.PointingHandCursor
+                            }
+
+                            TapHandler {
+                                onTapped: backend.openUrl(modelData.link)
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 1
+                color: "#1a1e24"
+            }
+
+            // ── Headlines and the story ───────────────────────────────────
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                spacing: 0
+
+                Item {
+                    Layout.preferredWidth: Math.max(300, Math.min(450, win.width * 0.42))
+                    Layout.fillHeight: true
+
+                    ListView {
+                        id: headlineList
+                        anchors.fill: parent
+                        clip: true
+                        model: backend.articles
+                        boundsBehavior: Flickable.StopAtBounds
+                        spacing: 0
+
+                        ScrollBar.vertical: ScrollBar {
+                            policy: headlineList.contentHeight > headlineList.height ? ScrollBar.AsNeeded
+                                                                                   : ScrollBar.AlwaysOff
+                        }
+
+                        delegate: HeadlineRow {
+                            width: headlineList.width
+                            article: modelData
+                            selected: backend.selectedLink === (modelData.link || "")
+                            read: {
+                                var stamp = backend.stamp
+                                return backend.isRead(modelData.link)
+                            }
+                            onActivated: backend.select(modelData.link)
+                        }
+                    }
+
+                    Column {
+                        anchors.centerIn: parent
+                        width: parent.width - 60
+                        spacing: 6
+                        visible: backend.articles.length === 0
+
+                        Text {
+                            width: parent.width
+                            horizontalAlignment: Text.AlignHCenter
+                            text: backend.loading ? qsTr("Loading feeds…")
+                                                  : backend.search !== "" ? qsTr("No headline matches “%1”").arg(backend.search)
+                                                                          : qsTr("No headlines yet")
+                            color: "#9aa0a9"
+                            font.pixelSize: 13
+                            wrapMode: Text.WordWrap
+                        }
+
+                        Text {
+                            width: parent.width
+                            horizontalAlignment: Text.AlignHCenter
+                            visible: !backend.loading
+                            text: backend.search !== "" ? qsTr("Press Esc to clear the search.") : qsTr("Press r to fetch the feeds.")
+                            color: "#5f656e"
+                            font.pixelSize: 11
+                            wrapMode: Text.WordWrap
+                        }
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillHeight: true
+                    Layout.preferredWidth: 1
+                    color: "#1a1e24"
+                }
+
+                ArticlePane {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 1
+                color: "#1a1e24"
+            }
+
+            // ── Footer ────────────────────────────────────────────────────
+            Item {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 40
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 20
+                    anchors.rightMargin: 20
+                    spacing: 10
+
+                    Text {
+                        Layout.alignment: Qt.AlignVCenter
+                        text: qsTr("j/k move") + "   ·   " + qsTr("Enter open") + "   ·   "
+                              + qsTr("/ search") + "   ·   " + qsTr("r refresh") + "   ·   "
+                              + qsTr("? keys")
+                        color: "#5f656e"
+                        font.pixelSize: 10
+                        elide: Text.ElideRight
+                    }
+
+                    Item {
+                        Layout.fillWidth: true
+                    }
+
+                    Chip {
+                        Layout.alignment: Qt.AlignVCenter
+                        label: translator.language.toUpperCase()
+                        count: -1
+                        onActivated: translator.cycleLanguage()
+                    }
+                }
+            }
+        }
+
+        ShortcutOverlay {
+            anchors.fill: parent
+            visible: win.helpVisible
+            onDismissed: win.helpVisible = false
+        }
+    }
+}

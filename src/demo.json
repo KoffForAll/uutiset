@@ -1,0 +1,97 @@
+{
+  "updated": "2026-11-15T06:10:00Z",
+  "sources": {
+    "yle": [
+      {
+        "title": "Hallitus esittää lisärahoitusta lähijunaliikenteeseen",
+        "summary": "Esityksessä raideliikenteen tuki kasvaisi ensi vuonna noin 40 miljoonalla eurolla. Rahoituksella on tarkoitus turvata vuorot Kymenlaakson ja Pirkanmaan taajamajunissa.",
+        "link": "https://yle.fi/a/demo-1",
+        "published": "2026-11-15T05:42:00Z"
+      },
+      {
+        "title": "Sää lämpenee viikonlopuksi – etelässä mitataan plusasteita",
+        "summary": "Lauha lounaistuuli tuo etelään selvästi tavanomaista lämpimämpää säätä. Pohjoisessa pakkanen pysyy kuitenkin sitkeästi.",
+        "link": "https://yle.fi/a/demo-2",
+        "published": "2026-11-15T04:18:00Z"
+      }
+    ],
+    "is": [
+      {
+        "title": "Kaupan ala varoittaa joulun pakettiruuhkasta",
+        "summary": "Verkkokauppojen arvioidaan välittävän joulukuussa ennätysmäärän paketteja. Kuljetusyritykset palkkaavat lisää väkeä ja ajavat lisävuoroja.",
+        "link": "https://www.is.fi/demo-3",
+        "published": "2026-11-15T05:05:00Z"
+      }
+    ],
+    "il": [
+      {
+        "title": "Näin tunnistat huijausviestin – kolme selkeää merkkiä",
+        "summary": "Pankit muistuttavat, etteivät ne koskaan kysy verkkopankkitunnuksia tekstiviestillä. Asiantuntijan mukaan kiireen tuntu on yleisin merkki huijauksesta.",
+        "link": "https://www.iltalehti.fi/demo-4",
+        "published": "2026-11-15T03:50:00Z"
+      }
+    ],
+    "hs": [
+      {
+        "title": "Kirjastot pidentävät aukioloaikojaan pääkaupunkiseudulla",
+        "summary": "Useat kirjastot siirtyvät kokeiluluontoisesti iltayhdeksään asti avoinna olemiseen. Kokeilu kestää kevääseen saakka.",
+        "link": "https://www.hs.fi/demo-5",
+        "published": "2026-11-15T02:30:00Z"
+      }
+    ],
+    "ks": [
+      {
+        "title": "Kouvolan torille suunnitellaan talvista valaistusta",
+        "summary": "Kaupunki etsii toteuttajaa valaistukselle, joka kulkisi torin poikki joulukuun alusta loppiaiseen. Hankkeen budjetti on noin 60 000 euroa.",
+        "link": "https://www.kouvolansanomat.fi/demo-6",
+        "published": "2026-11-14T18:12:00Z"
+      },
+      {
+        "title": "Kymenlaakson ammattikorkeakoulu avaa uuden laboratorion",
+        "summary": "Laboratoriossa opiskelijat pääsevät harjoittelemaan automaation ohjelmointia oikeilla tuotantolaitteilla.",
+        "link": "https://www.kouvolansanomat.fi/demo-7",
+        "published": "2026-11-14T15:00:00Z"
+      }
+    ],
+    "bbc": [
+      {
+        "title": "Leaders gather for climate talks as emissions pledge falters",
+        "summary": "Negotiators from nearly two hundred countries meet this week, with several large economies still short of the targets they set a decade ago.",
+        "link": "https://www.bbc.com/news/world/demo-8",
+        "published": "2026-11-15T05:30:00Z"
+      }
+    ],
+    "guardian": [
+      {
+        "title": "Coastal cities test floating parks as sea levels rise",
+        "summary": "Engineers in three port cities are trialling modular platforms that rise with the tide, offering public space where flood defences once stood.",
+        "link": "https://www.theguardian.com/world/demo-9",
+        "published": "2026-11-15T04:02:00Z"
+      }
+    ],
+    "aljazeera": [
+      {
+        "title": "Aid convoys reach towns cut off by flooding",
+        "summary": "Relief teams say the main road north has reopened, allowing the first deliveries in nine days to reach roughly 40,000 people.",
+        "link": "https://www.aljazeera.com/news/demo-10",
+        "published": "2026-11-15T01:44:00Z"
+      }
+    ],
+    "nyt": [
+      {
+        "title": "Central bank signals a slower path for rate cuts",
+        "summary": "Policymakers pointed to sticky services inflation, trimming expectations for the first half of next year.",
+        "link": "https://www.nytimes.com/2026/11/15/world/demo-11.html",
+        "published": "2026-11-14T22:20:00Z"
+      }
+    ],
+    "wsj": [
+      {
+        "title": "Shipping rates climb as carriers reroute around congestion",
+        "summary": "Spot prices on the main east-west route have risen for a fourth week, with operators adding weeks to schedules.",
+        "link": "https://www.wsj.com/world/demo-12",
+        "published": "2026-11-14T20:05:00Z"
+      }
+    ]
+  }
+}

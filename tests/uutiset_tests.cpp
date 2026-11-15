@@ -1,0 +1,395 @@
+// Tests for the feed parser, the offline cache, the theme reader, and the
+// translator. Everything here runs without a network or a display.
+
+#include <QDir>
+#include <QFile>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include "backend.h"
+#include "theme.h"
+#include "translator.h"
+
+namespace {
+
+QByteArray fixture(const QString &name) {
+    QFile file(QStringLiteral(FIXTURE_DIR) + "/" + name);
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    return file.readAll();
+}
+
+void writeFile(const QString &path, const QByteArray &body) {
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write(body);
+    file.close();
+}
+
+} // namespace
+
+class UutisetTests : public QObject {
+    Q_OBJECT
+
+private slots:
+    void feedParses_data();
+    void feedParses();
+    void bbcPhotoIsWidened();
+    void brokenFeedReportsAnError();
+    void datesParse_data();
+    void datesParse();
+    void markupIsStripped();
+    void demoCounts();
+    void demoNarrowsWithFilterAndSearch();
+    void linkOnlySourcesStayLinkOnly();
+    void selectionMarksReadAndPersists();
+    void savedHeadlinesLoadFromCache();
+    void themeFollowsAccent();
+    void themeFallsBackWithoutOmarchy();
+    void translatorUsesEnglishByDefault();
+    void translatorLoadsFinnish();
+    void translatorPluralsFollowTheLanguage();
+    void languageOverrideCycles();
+};
+
+void UutisetTests::feedParses_data() {
+    QTest::addColumn<QString>("file");
+    QTest::addColumn<QString>("sourceId");
+    QTest::newRow("yle") << "yle.xml" << "yle";
+    QTest::newRow("bbc") << "bbc.xml" << "bbc";
+    QTest::newRow("kouvolan-sanomat") << "ks.xml" << "ks";
+    QTest::newRow("ilta-sanomat") << "is.xml" << "is";
+    QTest::newRow("iltalehti") << "il.xml" << "il";
+}
+
+void UutisetTests::feedParses() {
+    QFETCH(QString, file);
+    QFETCH(QString, sourceId);
+
+    const QByteArray body = fixture(file);
+    QVERIFY2(!body.isEmpty(), qPrintable("fixture missing: " + file));
+
+    QString error;
+    const auto items = Backend::parseFeed(body, sourceId, &error);
+    QVERIFY2(error.isEmpty(), qPrintable(error));
+    QVERIFY(items.size() >= 3);
+
+    for (const auto &item : items) {
+        QCOMPARE(item.sourceId, sourceId);
+        QVERIFY(!item.title.isEmpty());
+        QVERIFY(item.link.startsWith(QStringLiteral("http")));
+        // Every sample feed dates its items; an unparsed date would sink the
+        // headline to the bottom of the list.
+        QVERIFY2(item.published.isValid(), qPrintable(item.title));
+        // Excerpts arrive as HTML and must reach the reading pane as text.
+        QVERIFY(!item.summary.contains(QLatin1Char('<')));
+        QVERIFY(!item.title.contains(QLatin1String("&amp;")));
+    }
+}
+
+void UutisetTests::bbcPhotoIsWidened() {
+    const auto items = Backend::parseFeed(fixture("bbc.xml"), "bbc");
+    QVERIFY(!items.isEmpty());
+
+    bool sawImage = false;
+    for (const auto &item : items) {
+        if (item.image.isEmpty())
+            continue;
+        sawImage = true;
+        QVERIFY(item.image.contains(QLatin1String("/800/")));
+        QVERIFY(!item.image.contains(QLatin1String("/240/")));
+    }
+    QVERIFY(sawImage);
+}
+
+void UutisetTests::brokenFeedReportsAnError() {
+    QString error;
+    const auto items = Backend::parseFeed("this is not a feed", "yle", &error);
+    QVERIFY(items.isEmpty());
+    QVERIFY(!error.isEmpty());
+
+    // A truncated document is also an error, not an empty-but-valid feed.
+    error.clear();
+    const auto truncated = Backend::parseFeed("<rss><channel><item><title>cut", "yle", &error);
+    QVERIFY(!error.isEmpty());
+    Q_UNUSED(truncated);
+}
+
+void UutisetTests::datesParse_data() {
+    QTest::addColumn<QString>("raw");
+    QTest::addColumn<QString>("utc"); // empty means "expect invalid"
+
+    QTest::newRow("rfc2822 offset") << "Sun, 15 Nov 2026 05:42:00 +0200" << "2026-11-15T03:42:00Z";
+    QTest::newRow("rfc2822 gmt") << "Sun, 15 Nov 2026 06:56:51 GMT" << "2026-11-15T06:56:51Z";
+    QTest::newRow("iso zulu") << "2026-11-15T05:42:00Z" << "2026-11-15T05:42:00Z";
+    QTest::newRow("iso offset") << "2026-11-15T05:42:00+02:00" << "2026-11-15T03:42:00Z";
+    QTest::newRow("no date") << "" << "";
+    QTest::newRow("nonsense") << "yesterday afternoon" << "";
+}
+
+void UutisetTests::datesParse() {
+    QFETCH(QString, raw);
+    QFETCH(QString, utc);
+
+    const QDateTime parsed = Backend::parseDate(raw);
+    if (utc.isEmpty()) {
+        QVERIFY(!parsed.isValid());
+        return;
+    }
+    QVERIFY2(parsed.isValid(), qPrintable(raw));
+    QCOMPARE(parsed.toUTC().toString(Qt::ISODate), utc);
+}
+
+void UutisetTests::markupIsStripped() {
+    QCOMPARE(Backend::plainText("<p>Hello <b>world</b> &amp; friends</p>"),
+             QStringLiteral("Hello world & friends"));
+    // Double-encoded entities appear when a feed escapes its own HTML.
+    QCOMPARE(Backend::plainText("Tom &amp;amp; Jerry"), QStringLiteral("Tom & Jerry"));
+    QCOMPARE(Backend::plainText("a&nbsp;b&hellip;"), QStringLiteral("a b…"));
+    QCOMPARE(Backend::plainText("&#8220;quoted&#8221;"), QStringLiteral("“quoted”"));
+    // Runs of whitespace collapse so the excerpt does not carry feed layout.
+    QCOMPARE(Backend::plainText("  one\n\n  two  "), QStringLiteral("one two"));
+    QCOMPARE(Backend::plainText(QString()), QString());
+}
+
+void UutisetTests::demoCounts() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    Backend backend(dir.path());
+    backend.loadDemo();
+
+    QCOMPARE(backend.totalIn("all"), 12);
+    QCOMPARE(backend.unreadIn("all"), 12);
+    QCOMPARE(backend.totalIn("local"), 7);
+    QCOMPARE(backend.totalIn("world"), 5);
+    QCOMPARE(backend.articles().size(), 12);
+
+    // Newest first, and every row carries what the list and the pane bind to.
+    const auto first = backend.articles().first().toMap();
+    QCOMPARE(first.value("published").toString(), QStringLiteral("2026-11-15T05:42:00Z"));
+    QVERIFY(!first.value("source").toString().isEmpty());
+    QVERIFY(!first.value("badge").toString().isEmpty());
+    QVERIFY(first.contains(QStringLiteral("summary")));
+}
+
+void UutisetTests::demoNarrowsWithFilterAndSearch() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    Backend backend(dir.path());
+    backend.loadDemo();
+
+    backend.setFilter("local");
+    QCOMPARE(backend.articles().size(), 7);
+    for (const auto &value : backend.articles())
+        QCOMPARE(value.toMap().value("group").toString(), QStringLiteral("local"));
+
+    backend.setFilter("all");
+    backend.setSearch("kirjastot");
+    QCOMPARE(backend.articles().size(), 1);
+    QCOMPARE(backend.articles().first().toMap().value("sourceId").toString(), QStringLiteral("hs"));
+
+    // The search also looks at the publisher, and clearing it restores the list.
+    backend.setSearch("kouvolan sanomat");
+    QCOMPARE(backend.articles().size(), 2);
+    backend.setSearch(QString());
+    QCOMPARE(backend.articles().size(), 12);
+
+    // A filter change never loses the excerpts it is hiding.
+    QVERIFY(backend.totalIn("world") == 5);
+}
+
+void UutisetTests::linkOnlySourcesStayLinkOnly() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    Backend backend(dir.path());
+    backend.loadDemo();
+
+    QStringList ids;
+    for (const auto &value : backend.links())
+        ids.append(value.toMap().value("id").toString());
+    ids.sort();
+    QCOMPARE(ids, QStringList({"cnn", "reuters"}));
+
+    backend.setFilter("local");
+    QVERIFY(backend.links().isEmpty());
+
+    backend.setFilter("world");
+    QCOMPARE(backend.links().size(), 2);
+    const auto cnn = backend.links().first().toMap();
+    QVERIFY(cnn.value("link").toString().startsWith(QStringLiteral("http")));
+    QVERIFY(!cnn.value("name").toString().isEmpty());
+}
+
+void UutisetTests::selectionMarksReadAndPersists() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QString link;
+
+    {
+        Backend backend(dir.path());
+        backend.loadDemo();
+        QVERIFY(backend.selectedLink().isEmpty());
+        QCOMPARE(backend.unreadIn("all"), 12);
+
+        link = backend.articles().first().toMap().value("link").toString();
+        QVERIFY(!backend.isRead(link));
+
+        QSignalSpy selection(&backend, &Backend::selectionChanged);
+        backend.select(link);
+        QCOMPARE(selection.count(), 1);
+        QVERIFY(backend.isRead(link));
+        QCOMPARE(backend.unreadIn("all"), 11);
+        QCOMPARE(backend.current().value("link").toString(), link);
+    }
+
+    // Reading history outlives the process, so a second run starts where the
+    // first one stopped.
+    Backend again(dir.path());
+    QVERIFY(again.isRead(link));
+    // But the selection itself does not: nothing is marked read on startup.
+    QVERIFY(again.selectedLink().isEmpty());
+    QCOMPARE(again.articles().size(), 0);
+}
+
+void UutisetTests::savedHeadlinesLoadFromCache() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    writeFile(dir.path() + "/cache.json", R"({
+        "updated": "2026-11-15T06:10:00Z",
+        "sources": {
+            "yle": [
+                {"title": "Vanha otsikko", "summary": "Lyhennelmä.", "link": "https://yle.fi/a/1",
+                 "published": "2026-11-15T05:42:00Z"},
+                {"title": "Toinen otsikko", "summary": "", "link": "https://yle.fi/a/2",
+                 "published": "2026-11-15T04:42:00Z"}
+            ],
+            "bbc": [
+                {"title": "Cached world story", "summary": "An excerpt.", "link": "https://bbc.co.uk/1",
+                 "published": "2026-11-15T03:00:00Z"}
+            ]
+        }
+    })");
+
+    Backend backend(dir.path());
+    QCOMPARE(backend.status(), QStringLiteral("Showing saved headlines"));
+    QCOMPARE(backend.articles().size(), 3);
+    QCOMPARE(backend.totalIn("local"), 2);
+    QCOMPARE(backend.totalIn("world"), 1);
+    QVERIFY(!backend.lastUpdated().isEmpty());
+    // Sorted newest first across sources.
+    QCOMPARE(backend.articles().first().toMap().value("title").toString(),
+             QStringLiteral("Vanha otsikko"));
+
+    // An unreadable cache leaves the app in its empty state instead of crashing.
+    QTemporaryDir other;
+    QVERIFY(other.isValid());
+    Backend empty(other.path());
+    QCOMPARE(empty.articles().size(), 0);
+    QVERIFY(empty.status().isEmpty());
+}
+
+void UutisetTests::themeFollowsAccent() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    writeFile(dir.path() + "/theme/colors.toml", "accent = \"#d6a84b\"\nbackground = \"#090a0d\"\n");
+
+    // No hyprctl path, so the corners keep Omarchy's sharp default and no
+    // process is spawned during the test.
+    Theme theme(dir.path(), nullptr, QStringLiteral(""));
+    QCOMPARE(theme.accent(), QStringLiteral("#d6a84b"));
+    QCOMPARE(theme.accentForeground(), QStringLiteral("black"));
+    QCOMPARE(theme.radius(), 0);
+}
+
+void UutisetTests::themeFallsBackWithoutOmarchy() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    Theme theme(dir.path(), nullptr, QStringLiteral(""));
+    QCOMPARE(theme.accent(), QStringLiteral("#FFD60A"));
+    // A dark accent needs white text on it.
+    QCOMPARE(Theme::readAccent(dir.path() + "/missing.toml"), QStringLiteral("#FFD60A"));
+    QCOMPARE(Theme::readAccent(QString()), QStringLiteral("#FFD60A"));
+}
+
+void UutisetTests::translatorUsesEnglishByDefault() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    // No Omarchy language file: nothing is translated, so QML shows the source.
+    Translator translator(dir.path() + "/language", QStringLiteral(":/i18n"),
+                          dir.path() + "/override");
+    QCOMPARE(translator.language(), QStringLiteral("en"));
+    QCOMPARE(translator.overrideCode(), QStringLiteral("auto"));
+    QCOMPARE(translator.translate(nullptr, "Finland"), QString());
+    // English still contributes the plural forms of counted strings.
+    QCOMPARE(translator.translate(nullptr, "%n feed updated", nullptr, 1),
+             QStringLiteral("%n feed updated"));
+    QCOMPARE(translator.translate(nullptr, "%n feed updated", nullptr, 4),
+             QStringLiteral("%n feeds updated"));
+}
+
+void UutisetTests::translatorLoadsFinnish() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    writeFile(dir.path() + "/language", "fi\n");
+
+    Translator translator(dir.path() + "/language", QStringLiteral(":/i18n"),
+                          dir.path() + "/override");
+    QCOMPARE(translator.language(), QStringLiteral("fi"));
+    QCOMPARE(translator.translate(nullptr, "Finland"), QStringLiteral("Kotimaa"));
+    QCOMPARE(translator.translate(nullptr, "Refresh"), QStringLiteral("Päivitä"));
+    QCOMPARE(translator.translate(nullptr, "No such string"), QString());
+}
+
+void UutisetTests::translatorPluralsFollowTheLanguage() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    writeFile(dir.path() + "/language", "fi\n");
+
+    Translator translator(dir.path() + "/language", QStringLiteral(":/i18n"),
+                          dir.path() + "/override");
+    // %n stays in the text: Qt substitutes it after translate() returns.
+    QCOMPARE(translator.translate(nullptr, "%n feed updated", nullptr, 1),
+             QStringLiteral("%n syöte päivitetty"));
+    QCOMPARE(translator.translate(nullptr, "%n feed updated", nullptr, 5),
+             QStringLiteral("%n syötettä päivitetty"));
+    QCOMPARE(translator.translate(nullptr, "%n d", nullptr, 3), QStringLiteral("%n pv"));
+
+    // Finnish is "one" for 1 and "other" for everything else.
+    QCOMPARE(Translator::pluralCategory("fi", 1), QStringLiteral("one"));
+    QCOMPARE(Translator::pluralCategory("fi", 2), QStringLiteral("other"));
+    // A couple of the other rules, so a catalog can rely on them.
+    QCOMPARE(Translator::pluralCategory("ru", 3), QStringLiteral("few"));
+    QCOMPARE(Translator::pluralCategory("ja", 7), QStringLiteral("other"));
+}
+
+void UutisetTests::languageOverrideCycles() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    writeFile(dir.path() + "/language", "fi\n");
+
+    const QString overrideFile = dir.path() + "/override";
+    Translator translator(dir.path() + "/language", QStringLiteral(":/i18n"), overrideFile);
+    QCOMPARE(translator.language(), QStringLiteral("fi"));
+    QCOMPARE(translator.overrideCode(), QStringLiteral("auto"));
+
+    // auto → fi → en → auto, with the pick stored beside the read markers.
+    translator.cycleLanguage();
+    QCOMPARE(translator.overrideCode(), QStringLiteral("fi"));
+    QCOMPARE(Translator::readOverride(overrideFile), QStringLiteral("fi"));
+
+    translator.cycleLanguage();
+    QCOMPARE(translator.overrideCode(), QStringLiteral("en"));
+    QCOMPARE(translator.language(), QStringLiteral("en"));
+    QCOMPARE(translator.translate(nullptr, "Finland"), QString());
+
+    translator.cycleLanguage();
+    QCOMPARE(translator.overrideCode(), QStringLiteral("auto"));
+    // "auto" hands the language back to the desktop, which says Finnish.
+    QCOMPARE(translator.language(), QStringLiteral("fi"));
+    QCOMPARE(translator.translate(nullptr, "Finland"), QStringLiteral("Kotimaa"));
+}
+
+QTEST_MAIN(UutisetTests)
+#include "uutiset_tests.moc"
