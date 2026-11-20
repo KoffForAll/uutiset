@@ -41,7 +41,8 @@ adds a source: a name, its RSS feed address (`https://…`), and Finland or Worl
 The feed address is what gets fetched, and the link row takes the site's
 front page from it. Changes are kept in `sources.json` next to the cache, and
 the built-in list above is used until that file is written. Each source carries
-up to 30 headlines.
+up to 30 headlines, and only those from the last two days are shown.
+Undated ones stay.
 
 ## Keys
 
@@ -93,7 +94,7 @@ Qt 6, qmake, make:
 
 ```sh
 ./bin/build          # into build/
-./bin/test           # parse and contract tests, 31 assertions
+./bin/test           # parse and contract tests, 32 assertions
 ./build/uutiset
 ./build/uutiset --demo
 ```

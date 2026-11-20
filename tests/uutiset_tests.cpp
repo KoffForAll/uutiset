@@ -48,6 +48,7 @@ private slots:
     void previewKeepsHeadlineUnread();
     void pruningHidesHeadlinesTwoPlacesUp();
     void sourcesCanBeAddedAndRemoved();
+    void headlinesOlderThanTwoDaysAreLeftOut();
     void readHeadlinesStayHiddenAndSortLast();
     void savedHeadlinesLoadFromCache();
     void themeFollowsAccent();
@@ -172,7 +173,9 @@ void UutisetTests::demoCounts() {
 
     // Newest first, and every row carries what the list and the pane bind to.
     const auto first = backend.articles().first().toMap();
-    QCOMPARE(first.value("published").toString(), QStringLiteral("2026-11-15T05:42:00Z"));
+    // The demo's dates are moved to the present, so only their order is fixed.
+    QVERIFY(QDateTime::fromString(first.value("published").toString(), Qt::ISODate)
+            > QDateTime::currentDateTimeUtc().addDays(-1));
     QVERIFY(!first.value("source").toString().isEmpty());
     QVERIFY(!first.value("badge").toString().isEmpty());
     QVERIFY(first.contains(QStringLiteral("summary")));
@@ -330,21 +333,24 @@ void UutisetTests::readHeadlinesStayHiddenAndSortLast() {
 void UutisetTests::savedHeadlinesLoadFromCache() {
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
-    writeFile(dir.path() + "/cache.json", R"({
-        "updated": "2026-11-15T06:10:00Z",
+    // Dates are relative to now: headlines older than two days are not kept.
+    const QDateTime now = QDateTime::currentDateTimeUtc();
+    const auto when = [&now](int hours) { return now.addSecs(-hours * 3600).toString(Qt::ISODate); };
+    writeFile(dir.path() + "/cache.json", QByteArray(QStringLiteral(R"({
+        "updated": "%1",
         "sources": {
             "yle": [
                 {"title": "Vanha otsikko", "summary": "Lyhennelmä.", "link": "https://yle.fi/a/1",
-                 "published": "2026-11-15T05:42:00Z"},
+                 "published": "%2"},
                 {"title": "Toinen otsikko", "summary": "", "link": "https://yle.fi/a/2",
-                 "published": "2026-11-15T04:42:00Z"}
+                 "published": "%3"}
             ],
             "bbc": [
                 {"title": "Cached world story", "summary": "An excerpt.", "link": "https://bbc.co.uk/1",
-                 "published": "2026-11-15T03:00:00Z"}
+                 "published": "%4"}
             ]
         }
-    })");
+    })").arg(when(1), when(1), when(2), when(3)).toUtf8()));
 
     Backend backend(dir.path());
     QCOMPARE(backend.status(), QStringLiteral("Showing saved headlines"));
@@ -534,5 +540,32 @@ void UutisetTests::sourcesCanBeAddedAndRemoved() {
     QCOMPARE(again.sources().size(), 11);
     for (const auto &value : again.sources())
         QVERIFY(value.toMap().value("id").toString() != QLatin1String("bbc"));
+}
+
+void UutisetTests::headlinesOlderThanTwoDaysAreLeftOut() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QDateTime now = QDateTime::currentDateTimeUtc();
+    const auto entry = [](const QString &title, const QDateTime &when) {
+        return QStringLiteral("{\"title\":\"%1\",\"link\":\"https://example.org/%1\",\"published\":\"%2\"}")
+            .arg(title, when.isValid() ? when.toString(Qt::ISODate) : QString());
+    };
+    const QString cache = QStringLiteral("{\"updated\":\"%1\",\"sources\":{\"yle\":[%2,%3,%4]}}")
+                              .arg(now.toString(Qt::ISODate),
+                                   entry(QStringLiteral("fresh"), now.addSecs(-3600)),
+                                   entry(QStringLiteral("old"), now.addDays(-3)),
+                                   entry(QStringLiteral("undated"), QDateTime()));
+    writeFile(dir.path() + "/cache.json", cache.toUtf8());
+
+    Backend backend(dir.path());
+    QCOMPARE(backend.articles().size(), 2);
+    QCOMPARE(backend.totalIn("all"), 2);
+    for (const auto &value : backend.articles())
+        QVERIFY(value.toMap().value("title").toString() != QLatin1String("old"));
+
+    // The demo keeps its headlines whatever day it is run.
+    Backend demo(dir.path());
+    demo.loadDemo();
+    QCOMPARE(demo.articles().size(), 12);
 }
 

@@ -64,6 +64,14 @@ constexpr int kReadHistory = 5000;
 // Autoscroll leaves the headlines this many places above the shown one out of
 // the list, so the reader only keeps one headline of context above.
 constexpr int kPruneDistance = 2;
+// Headlines older than this are left out. An undated one has no age to judge,
+// so it stays.
+constexpr int kMaxAgeDays = 2;
+
+bool tooOld(const FeedItem &item) {
+    return item.published.isValid()
+           && item.published < QDateTime::currentDateTimeUtc().addDays(-kMaxAgeDays);
+}
 
 QString attribute(QXmlStreamReader &reader, const char *name) {
     return reader.attributes().value(QLatin1String(name)).toString();
@@ -483,7 +491,7 @@ void Backend::rebuild() {
     QSet<QString> seen;
     m_items.clear();
     for (const auto &item : std::as_const(items)) {
-        if (item.link.isEmpty() || seen.contains(item.link))
+        if (item.link.isEmpty() || seen.contains(item.link) || tooOld(item))
             continue;
         seen.insert(item.link);
         m_items.append(item);
@@ -637,6 +645,24 @@ void Backend::loadDemo() {
         }
         m_bySource.insert(it.key(), items);
     }
+
+    // The demo dates are fixed, and the list keeps only the last two days.
+    // Moving the whole set so its newest headline is an hour old keeps the demo
+    // looking the same whatever day it is run.
+    QDateTime newest;
+    for (const auto &list : std::as_const(m_bySource))
+        for (const auto &item : list)
+            if (item.published.isValid() && (!newest.isValid() || item.published > newest))
+                newest = item.published;
+    if (newest.isValid()) {
+        const qint64 shift = QDateTime::currentDateTimeUtc().addSecs(-3600).toSecsSinceEpoch()
+                             - newest.toSecsSinceEpoch();
+        for (auto it = m_bySource.begin(); it != m_bySource.end(); ++it)
+            for (auto &item : it.value())
+                if (item.published.isValid())
+                    item.published = item.published.addSecs(shift);
+    }
+
     m_lastUpdated = stampText(QDateTime::currentDateTime());
     m_status = tr("Demo content — made up headlines");
     rebuild();
@@ -685,6 +711,8 @@ void Backend::saveCache() const {
     for (auto it = m_bySource.begin(); it != m_bySource.end(); ++it) {
         QJsonArray array;
         for (const auto &item : it.value()) {
+            if (tooOld(item))
+                continue;
             array.append(QJsonObject{
                 {QStringLiteral("title"), item.title},
                 {QStringLiteral("summary"), item.summary},
