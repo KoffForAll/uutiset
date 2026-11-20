@@ -1,6 +1,6 @@
 pkgname=uutiset
 pkgver=0.1.0
-pkgrel=2
+pkgrel=3
 pkgdesc='Finnish and world news headlines from RSS, read without leaving the window'
 arch=('x86_64' 'aarch64')
 license=('MIT')
