@@ -106,7 +106,11 @@ ApplicationWindow {
     // It only moves the selection — sliding through the list is a look at the
     // headings, so nothing is marked read and the inbox is left as it was.
     property bool autoAdvance: false
+    // A story opened in the browser takes the focus away; the slide waits for
+    // the reader to come back to this window.
+    property bool awayReading: false
     readonly property bool autoRunning: win.autoAdvance && !win.typing
+                                        && !(win.awayReading && !win.active)
                                         && !win.helpVisible && win.articleCount > 0
 
     function preview(index) {
@@ -170,9 +174,13 @@ ApplicationWindow {
     }
 
     function openCurrent() {
-        if (backend.selectedLink !== "")
+        if (backend.selectedLink !== "") {
+            awayReading = true
             backend.openCurrent()
+        }
     }
+
+    onActiveChanged: if (active) awayReading = false
 
     function focusSearch() {
         searchField.forceActiveFocus()
@@ -262,7 +270,7 @@ ApplicationWindow {
         onActivated: win.step(-8)
     }
     Shortcut {
-        sequences: ["Return", "Enter", "Space"]
+        sequences: ["Return", "Enter"]
         enabled: !win.typing
         context: Qt.ApplicationShortcut
         onActivated: win.openCurrent()
@@ -271,7 +279,7 @@ ApplicationWindow {
     Shortcut { sequence: "/"; enabled: !win.typing; context: Qt.ApplicationShortcut; onActivated: win.focusSearch() }
     Shortcut { sequence: "l"; enabled: !win.typing; context: Qt.ApplicationShortcut; onActivated: translator.cycleLanguage() }
     Shortcut { sequence: "u"; enabled: !win.typing; context: Qt.ApplicationShortcut; onActivated: win.toggleRead() }
-    Shortcut { sequence: "a"; enabled: !win.typing; context: Qt.ApplicationShortcut; onActivated: win.autoAdvance = !win.autoAdvance }
+    Shortcut { sequence: "Space"; enabled: !win.typing; context: Qt.ApplicationShortcut; onActivated: win.autoAdvance = !win.autoAdvance }
     Shortcut { sequence: "s"; enabled: !win.typing; context: Qt.ApplicationShortcut; onActivated: win.toggleSources() }
     Shortcut { sequence: "1"; enabled: !win.typing; context: Qt.ApplicationShortcut; onActivated: backend.filter = "all" }
     Shortcut { sequence: "2"; enabled: !win.typing; context: Qt.ApplicationShortcut; onActivated: backend.filter = "local" }
@@ -557,7 +565,7 @@ ApplicationWindow {
                         Layout.alignment: Qt.AlignVCenter
                         text: qsTr("j/k move") + "   ·   " + qsTr("Enter open") + "   ·   "
                               + qsTr("/ search") + "   ·   " + qsTr("u read") + "   ·   "
-                              + qsTr("a auto") + "   ·   " + qsTr("s sources") + "   ·   "
+                              + qsTr("space auto") + "   ·   " + qsTr("s sources") + "   ·   "
                               + qsTr("r refresh") + "   ·   "
                               + qsTr("? keys")
                         color: "#5f656e"

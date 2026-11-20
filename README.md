@@ -49,10 +49,10 @@ up to 30 headlines.
 |---|---|
 | `j` / `k` or `↓` / `↑` | next / previous headline (opening one marks it read) |
 | `PageDown` / `PageUp` | eight at a time |
-| `Enter` / `Space` | open the story on the publisher's site |
+| `Enter` | open the story on the publisher's site |
 | `1` `2` `3` | all · Finland · world |
 | `u` | show or hide the read headlines (they sort last) |
-| `a` | autoscroll: a headline every 10 seconds, on or off |
+| `Space` | autoscroll: a headline every 10 seconds, on or off |
 | `s` | show or hide the source bar: remove or add a news source |
 | `/` | search headlines (title, excerpt, publisher) |
 | `Esc` | leave the search, then clear the selection |
@@ -63,10 +63,11 @@ up to 30 headlines.
 
 ## Autoscroll
 
-The switch in the header (or `a`) slides through the headlines on its own, one
-every ten seconds. It moves the selection, and `Enter` opens the story showing
+The switch in the header (or `Space`) slides through the headlines on its own,
+one every ten seconds. It moves the selection, and `Enter` opens the story showing
 at that moment and marks it read, exactly like picking it by hand. The slide
-pauses while you type in the search field or the key list is open.
+pauses while you type in the search field or the key list is open. Opening a
+story in the browser pauses it too, until you come back to this window.
 
 The slide reads what it passes: once the shown headline is two places ahead of
 one, the older one is marked read and leaves the list, so the reader keeps one
