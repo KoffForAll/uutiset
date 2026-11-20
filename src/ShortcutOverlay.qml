@@ -59,6 +59,8 @@ Item {
                     { keys: "/", what: qsTr("Search the headlines") },
                     { keys: "r", what: qsTr("Refresh the feeds") },
                     { keys: "u", what: qsTr("Show or hide the read headlines") },
+                    { keys: "a", what: qsTr("Next headline every 10 seconds") },
+                    { keys: "s", what: qsTr("Show or hide the news sources") },
                     { keys: "l", what: qsTr("Switch language") },
                     { keys: "Esc", what: qsTr("Clear the search, then the selection") },
                     { keys: "?", what: qsTr("Show or hide this list") },

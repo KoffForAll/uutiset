@@ -25,7 +25,7 @@ namespace {
 
 // Each source either carries a working RSS feed or, where the site has stopped
 // publishing one, only a link that opens in the browser.
-const QList<FeedSource> &allSources() {
+const QList<FeedSource> &defaultSources() {
     static const QList<FeedSource> sources = {
         {"yle", "Yle Uutiset", "YLE", "local",
          "https://yle.fi/rss/uutiset/tuoreimmat", "https://yle.fi/uutiset"},
@@ -61,6 +61,9 @@ const QList<FeedSource> &allSources() {
 constexpr int kItemsPerSource = 30;
 constexpr int kSummaryLimit = 600;
 constexpr int kReadHistory = 5000;
+// Autoscroll leaves the headlines this many places above the shown one out of
+// the list, so the reader only keeps one headline of context above.
+constexpr int kPruneDistance = 2;
 
 QString attribute(QXmlStreamReader &reader, const char *name) {
     return reader.attributes().value(QLatin1String(name)).toString();
@@ -111,25 +114,176 @@ Backend::Backend(const QString &stateDirectory, QObject *parent)
                            : stateDirectory) {
     QDir().mkpath(m_stateDirectory);
     loadRead();
+    loadSources();
     loadCache();
 }
 
+void Backend::loadSources() {
+    m_sources.clear();
+    QFile file(m_stateDirectory + "/sources.json");
+    if (file.open(QIODevice::ReadOnly)) {
+        const QJsonArray array = QJsonDocument::fromJson(file.readAll())
+                                     .object()
+                                     .value(QStringLiteral("sources"))
+                                     .toArray();
+        for (const auto &value : array) {
+            const QJsonObject object = value.toObject();
+            FeedSource source;
+            source.id = object.value(QStringLiteral("id")).toString();
+            source.name = object.value(QStringLiteral("name")).toString();
+            source.badge = object.value(QStringLiteral("badge")).toString();
+            source.group = object.value(QStringLiteral("group")).toString();
+            source.feed = object.value(QStringLiteral("feed")).toString();
+            source.link = object.value(QStringLiteral("link")).toString();
+            if (source.id.isEmpty() || source.name.isEmpty() || hasSource(source.id))
+                continue;
+            m_sources.append(source);
+        }
+    }
+    // Without a saved list the reader starts with the built-in sources.
+    if (m_sources.isEmpty())
+        m_sources = defaultSources();
+}
+
+void Backend::saveSources() const {
+    QJsonArray array;
+    for (const auto &source : m_sources) {
+        array.append(QJsonObject{
+            {QStringLiteral("id"), source.id},
+            {QStringLiteral("name"), source.name},
+            {QStringLiteral("badge"), source.badge},
+            {QStringLiteral("group"), source.group},
+            {QStringLiteral("feed"), source.feed},
+            {QStringLiteral("link"), source.link}});
+    }
+    QSaveFile file(m_stateDirectory + "/sources.json");
+    if (!file.open(QIODevice::WriteOnly))
+        return;
+    file.write(QJsonDocument(QJsonObject{{QStringLiteral("sources"), array}})
+                   .toJson(QJsonDocument::Compact));
+    file.commit();
+}
+
+bool Backend::hasSource(const QString &id) const {
+    for (const auto &source : m_sources)
+        if (source.id == id)
+            return true;
+    return false;
+}
+
+// Only the items of sources still in the list count; a removed source's
+// headlines must not linger in the totals.
+bool Backend::counts(const FeedItem &item) const {
+    return hasSource(item.sourceId);
+}
+
+QVariantList Backend::sources() const {
+    QVariantList sources;
+    for (const auto &source : m_sources)
+        sources.append(QVariantMap{{QStringLiteral("id"), source.id},
+                                   {QStringLiteral("name"), source.name},
+                                   {QStringLiteral("badge"), source.badge},
+                                   {QStringLiteral("group"), source.group},
+                                   {QStringLiteral("feed"), source.feed},
+                                   {QStringLiteral("link"), source.link}});
+    return sources;
+}
+
+QString Backend::addSource(const QString &name, const QString &feed, const QString &group) {
+    const QString title = name.trimmed();
+    const QString address = feed.trimmed();
+    if (title.isEmpty())
+        return tr("Give the source a name.");
+    const QUrl url(address);
+    if ((url.scheme() != QLatin1String("https") && url.scheme() != QLatin1String("http"))
+        || url.host().isEmpty())
+        return tr("The feed address must start with https://");
+    for (const auto &source : std::as_const(m_sources))
+        if (source.feed.compare(address, Qt::CaseInsensitive) == 0)
+            return tr("That feed is already in the list.");
+
+    // The badge is the initials of the name, as the built-in ones are.
+    const QStringList words = title.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    QString badge;
+    if (words.size() >= 2) {
+        for (int i = 0; i < std::min<int>(3, words.size()); ++i)
+            badge += words.at(i).left(1).toUpper();
+    } else {
+        badge = title.left(3).toUpper();
+    }
+
+    FeedSource source;
+    source.id = QStringLiteral("src-%1").arg(QDateTime::currentMSecsSinceEpoch());
+    source.name = title;
+    source.badge = badge;
+    source.group = group == QLatin1String("local") ? QStringLiteral("local")
+                                                   : QStringLiteral("world");
+    source.feed = address;
+    source.link = url.adjusted(QUrl::RemovePath | QUrl::RemoveQuery | QUrl::RemoveFragment)
+                      .toString();
+    m_sources.append(source);
+    saveSources();
+    emit sourcesChanged();
+
+    // A refresh already under way only knows the feeds it started with, so the
+    // new one is fetched on its own and counted in the same batch.
+    if (m_loading) {
+        ++m_pending;
+        fetch(source);
+    } else {
+        refresh();
+    }
+    return {};
+}
+
+void Backend::removeSource(const QString &id) {
+    if (!hasSource(id))
+        return;
+    if (current().value(QStringLiteral("sourceId")).toString() == id)
+        clearSelection();
+    m_sources.erase(std::remove_if(m_sources.begin(), m_sources.end(),
+                                   [&id](const FeedSource &source) { return source.id == id; }),
+                    m_sources.end());
+    m_bySource.remove(id);
+    saveSources();
+    saveCache();
+    rebuild();
+    emit sourcesChanged();
+    emit articlesChanged();
+}
+
+void Backend::pruneBehind(const QString &link) {
+    int index = -1;
+    for (int i = 0; i < m_articles.size(); ++i) {
+        if (m_articles.at(i).toMap().value(QStringLiteral("link")).toString() == link) {
+            index = i;
+            break;
+        }
+    }
+    if (index < kPruneDistance)
+        return;
+    for (int i = 0; i <= index - kPruneDistance; ++i)
+        markRead(m_articles.at(i).toMap().value(QStringLiteral("link")).toString());
+    rebuild();
+    emit articlesChanged();
+}
+
 QString Backend::sourceName(const QString &id) const {
-    for (const auto &source : allSources())
+    for (const auto &source : std::as_const(m_sources))
         if (source.id == id)
             return source.name;
     return id;
 }
 
 QString Backend::sourceBadge(const QString &id) const {
-    for (const auto &source : allSources())
+    for (const auto &source : std::as_const(m_sources))
         if (source.id == id)
             return source.badge;
     return {};
 }
 
 QString Backend::sourceGroup(const QString &id) const {
-    for (const auto &source : allSources())
+    for (const auto &source : std::as_const(m_sources))
         if (source.id == id)
             return source.group;
     return QStringLiteral("world");
@@ -141,7 +295,7 @@ QString Backend::groupLabel(const QString &group) const {
 
 QVariantList Backend::links() const {
     QVariantList links;
-    for (const auto &source : allSources()) {
+    for (const auto &source : std::as_const(m_sources)) {
         if (!source.feed.isEmpty())
             continue;
         if (m_filter != QLatin1String("all") && source.group != m_filter)
@@ -229,7 +383,7 @@ void Backend::refresh() {
 
     m_failed.clear();
     int feeds = 0;
-    for (const auto &source : allSources())
+    for (const auto &source : std::as_const(m_sources))
         if (!source.feed.isEmpty())
             ++feeds;
     if (feeds == 0) {
@@ -244,7 +398,7 @@ void Backend::refresh() {
     emit loadingChanged();
     emit statusChanged();
 
-    for (const auto &source : allSources())
+    for (const auto &source : std::as_const(m_sources))
         if (!source.feed.isEmpty())
             fetch(source);
 }
@@ -281,7 +435,7 @@ void Backend::finished(const QString &sourceId, QNetworkReply *reply) {
 
     if (--m_pending > 0) {
         int feeds = 0;
-        for (const auto &source : allSources())
+        for (const auto &source : std::as_const(m_sources))
             if (!source.feed.isEmpty())
                 ++feeds;
         m_status = tr("Loading… %1/%2").arg(feeds - m_pending).arg(feeds);
@@ -367,6 +521,26 @@ void Backend::select(const QString &link) {
     selectSource(link);
 }
 
+void Backend::preview(const QString &link) {
+    if (link.isEmpty() || link == m_selectedLink)
+        return;
+    m_selectedLink = link;
+    emit selectionChanged();
+}
+
+// The marker reaches read.json before anything else can go wrong, so it is
+// still gone after a restart. Returns false when the headline was read already.
+bool Backend::markRead(const QString &link) {
+    if (m_read.contains(link))
+        return false;
+    m_read.insert(link);
+    m_readOrder.prepend(link);
+    while (m_readOrder.size() > kReadHistory)
+        m_read.remove(m_readOrder.takeLast());
+    saveRead();
+    return true;
+}
+
 void Backend::selectSource(const QString &link) {
     if (link.isEmpty())
         return;
@@ -374,18 +548,8 @@ void Backend::selectSource(const QString &link) {
     const bool changed = link != m_selectedLink;
     m_selectedLink = link;
 
-    // Seeing the excerpt is reading it: the headline leaves the list, and the
-    // marker reaches read.json before anything else can go wrong, so it is
-    // still gone after a restart.
-    bool marked = false;
-    if (!m_read.contains(link)) {
-        m_read.insert(link);
-        m_readOrder.prepend(link);
-        while (m_readOrder.size() > kReadHistory)
-            m_read.remove(m_readOrder.takeLast());
-        saveRead();
-        marked = true;
-    }
+    // Seeing the excerpt is reading it: the headline leaves the list.
+    const bool marked = markRead(link);
 
     if (changed)
         emit selectionChanged();
@@ -406,8 +570,12 @@ void Backend::clearSelection() {
 }
 
 void Backend::openCurrent() {
-    if (!m_selectedLink.isEmpty())
-        openUrl(m_selectedLink);
+    if (m_selectedLink.isEmpty())
+        return;
+    const QString link = m_selectedLink;
+    openUrl(link);
+    // Opening the story is reading it, even when autoscroll only previewed it.
+    select(link);
 }
 
 void Backend::openUrl(const QString &url) {
@@ -423,7 +591,7 @@ bool Backend::isRead(const QString &link) const {
 int Backend::unreadIn(const QString &group) const {
     int count = 0;
     for (const auto &item : std::as_const(m_items))
-        if (group == QLatin1String("all") || sourceGroup(item.sourceId) == group)
+        if (counts(item) && (group == QLatin1String("all") || sourceGroup(item.sourceId) == group))
             if (!m_read.contains(item.link))
                 ++count;
     return count;
@@ -432,7 +600,7 @@ int Backend::unreadIn(const QString &group) const {
 int Backend::totalIn(const QString &group) const {
     int count = 0;
     for (const auto &item : std::as_const(m_items))
-        if (group == QLatin1String("all") || sourceGroup(item.sourceId) == group)
+        if (counts(item) && (group == QLatin1String("all") || sourceGroup(item.sourceId) == group))
             ++count;
     return count;
 }
@@ -440,7 +608,7 @@ int Backend::totalIn(const QString &group) const {
 int Backend::readIn(const QString &group) const {
     int count = 0;
     for (const auto &item : std::as_const(m_items))
-        if (group == QLatin1String("all") || sourceGroup(item.sourceId) == group)
+        if (counts(item) && (group == QLatin1String("all") || sourceGroup(item.sourceId) == group))
             if (m_read.contains(item.link))
                 ++count;
     return count;
@@ -499,7 +667,7 @@ void Backend::loadCache() {
             if (!item.title.isEmpty() && !item.link.isEmpty())
                 items.append(item);
         }
-        if (!items.isEmpty())
+        if (!items.isEmpty() && hasSource(it.key()))
             m_bySource.insert(it.key(), items);
     }
     if (m_bySource.isEmpty())

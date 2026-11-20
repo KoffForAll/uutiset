@@ -35,8 +35,13 @@ instead of filling the list.
 | CNN | link only |
 | Reuters | link only |
 
-The feed list lives in `src/backend.cpp` (`allSources()`); adding a source is
-one row there. Each one carries up to 30 headlines.
+The list is editable with `s`, which opens a bar above the headlines. The
+sources in use sit there as chips; click one to remove it. The line underneath
+adds a source: a name, its RSS feed address (`https://…`), and Finland or World.
+The feed address is what gets fetched, and the link row takes the site's
+front page from it. Changes are kept in `sources.json` next to the cache, and
+the built-in list above is used until that file is written. Each source carries
+up to 30 headlines.
 
 ## Keys
 
@@ -47,12 +52,27 @@ one row there. Each one carries up to 30 headlines.
 | `Enter` / `Space` | open the story on the publisher's site |
 | `1` `2` `3` | all · Finland · world |
 | `u` | show or hide the read headlines (they sort last) |
+| `a` | autoscroll: a headline every 10 seconds, on or off |
+| `s` | show or hide the source bar: remove or add a news source |
 | `/` | search headlines (title, excerpt, publisher) |
 | `Esc` | leave the search, then clear the selection |
 | `r` | fetch the feeds again |
 | `l` | language: auto (Omarchy), Finnish, English, auto… |
 | `?` | the key list |
 | `q` | quit |
+
+## Autoscroll
+
+The switch in the header (or `a`) slides through the headlines on its own, one
+every ten seconds. It moves the selection, and `Enter` opens the story showing
+at that moment and marks it read, exactly like picking it by hand. The slide
+pauses while you type in the search field or the key list is open.
+
+The slide reads what it passes: once the shown headline is two places ahead of
+one, the older one is marked read and leaves the list, so the reader keeps one
+headline of context above. That is saved in `read.json` like any other read
+headline, and `u` brings it back. At the last headline the
+slide stops; switching it on again starts from the top.
 
 ## Offline
 
@@ -72,7 +92,7 @@ Qt 6, qmake, make:
 
 ```sh
 ./bin/build          # into build/
-./bin/test           # parse and contract tests, 27 assertions
+./bin/test           # parse and contract tests, 31 assertions
 ./build/uutiset
 ./build/uutiset --demo
 ```

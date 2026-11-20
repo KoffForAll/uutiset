@@ -47,6 +47,7 @@ class Backend : public QObject {
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
     Q_PROPERTY(QString lastUpdated READ lastUpdated NOTIFY statusChanged)
     Q_PROPERTY(int stamp READ stamp NOTIFY stampChanged)
+    Q_PROPERTY(QVariantList sources READ sources NOTIFY sourcesChanged)
 
 public:
     // `stateDirectory` holds the offline cache and the read markers; tests and
@@ -67,9 +68,20 @@ public:
     QString status() const { return m_status; }
     QString lastUpdated() const { return m_lastUpdated; }
     int stamp() const { return m_stamp; }
+    QVariantList sources() const;
 
     Q_INVOKABLE void refresh();
+    // Returns an empty string when the source was added, otherwise what is wrong
+    // with it, for the bar to show.
+    Q_INVOKABLE QString addSource(const QString &name, const QString &feed, const QString &group);
+    Q_INVOKABLE void removeSource(const QString &id);
+    // Autoscroll has moved on: the headlines two or more places above `link`
+    // are marked read and leave the list.
+    Q_INVOKABLE void pruneBehind(const QString &link);
     Q_INVOKABLE void select(const QString &link);
+    // Moves the selection without marking the headline read: autoscroll slides
+    // through the list, it does not empty the inbox.
+    Q_INVOKABLE void preview(const QString &link);
     Q_INVOKABLE void clearSelection();
     Q_INVOKABLE void openCurrent();
     Q_INVOKABLE void openUrl(const QString &url);
@@ -95,12 +107,15 @@ signals:
     void loadingChanged();
     void statusChanged();
     void stampChanged();
+    void sourcesChanged();
 
 private:
     void fetch(const FeedSource &source);
     void finished(const QString &sourceId, QNetworkReply *reply);
     void mergeSource(const QString &sourceId, const QList<FeedItem> &items);
     void rebuild();
+    void loadSources();
+    void saveSources() const;
     void loadCache();
     void saveCache() const;
     void loadRead();
@@ -112,8 +127,11 @@ private:
     QString sourceBadge(const QString &id) const;
     QString sourceGroup(const QString &id) const;
     QString groupLabel(const QString &group) const;
+    bool hasSource(const QString &id) const;
+    bool counts(const FeedItem &item) const;
     bool matches(const FeedItem &item) const;
     QVariantMap itemMap(const FeedItem &item) const;
+    bool markRead(const QString &link);
 
     QString m_stateDirectory;
     QList<FeedSource> m_sources;

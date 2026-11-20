@@ -45,6 +45,9 @@ private slots:
     void demoNarrowsWithFilterAndSearch();
     void linkOnlySourcesStayLinkOnly();
     void selectionMarksReadAndPersists();
+    void previewKeepsHeadlineUnread();
+    void pruningHidesHeadlinesTwoPlacesUp();
+    void sourcesCanBeAddedAndRemoved();
     void readHeadlinesStayHiddenAndSortLast();
     void savedHeadlinesLoadFromCache();
     void themeFollowsAccent();
@@ -262,6 +265,42 @@ void UutisetTests::selectionMarksReadAndPersists() {
     QCOMPARE(again.articles().size(), 0);
 }
 
+void UutisetTests::previewKeepsHeadlineUnread() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    Backend backend(dir.path());
+    backend.loadDemo();
+
+    const QString first = backend.articles().first().toMap().value("link").toString();
+    const QString second = backend.articles().at(1).toMap().value("link").toString();
+
+    QSignalSpy selection(&backend, &Backend::selectionChanged);
+    QSignalSpy articles(&backend, &Backend::articlesChanged);
+    backend.preview(first);
+    // Autoscroll is a look, not a read: the pane follows, the inbox does not.
+    QCOMPARE(selection.count(), 1);
+    QCOMPARE(articles.count(), 0);
+    QCOMPARE(backend.selectedLink(), first);
+    QCOMPARE(backend.current().value("link").toString(), first);
+    QVERIFY(!backend.isRead(first));
+    QCOMPARE(backend.unreadIn("all"), 12);
+    QCOMPARE(backend.articles().size(), 12);
+
+    // The next tick follows the same rule, and previewing the same link twice
+    // is not a change.
+    backend.preview(second);
+    QCOMPARE(backend.selectedLink(), second);
+    QVERIFY(!backend.isRead(second));
+    QSignalSpy again(&backend, &Backend::selectionChanged);
+    backend.preview(second);
+    QCOMPARE(again.count(), 0);
+
+    // Selecting the previewed headline afterwards is what marks it read.
+    backend.select(second);
+    QVERIFY(backend.isRead(second));
+    QCOMPARE(backend.unreadIn("all"), 11);
+}
+
 void UutisetTests::readHeadlinesStayHiddenAndSortLast() {
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
@@ -428,3 +467,72 @@ void UutisetTests::languageOverrideCycles() {
 
 QTEST_MAIN(UutisetTests)
 #include "uutiset_tests.moc"
+
+void UutisetTests::pruningHidesHeadlinesTwoPlacesUp() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    Backend backend(dir.path());
+    backend.loadDemo();
+
+    QStringList links;
+    for (const auto &value : backend.articles())
+        links.append(value.toMap().value("link").toString());
+
+    // One place above the shown headline stays for context: nothing to prune.
+    QSignalSpy articles(&backend, &Backend::articlesChanged);
+    backend.pruneBehind(links.at(1));
+    QCOMPARE(articles.count(), 0);
+    QCOMPARE(backend.articles().size(), 12);
+
+    // Two places above is gone, and autoscroll having passed it marks it read.
+    backend.pruneBehind(links.at(3));
+    QCOMPARE(articles.count(), 1);
+    QCOMPARE(backend.articles().size(), 10);
+    QCOMPARE(backend.articles().first().toMap().value("link").toString(), links.at(2));
+    QVERIFY(backend.isRead(links.at(0)));
+    QVERIFY(backend.isRead(links.at(1)));
+    QVERIFY(!backend.isRead(links.at(2)));
+    QCOMPARE(backend.unreadIn("all"), 10);
+    QCOMPARE(backend.readIn("all"), 2);
+
+    // They stay out after a filter change and after a restart.
+    backend.setFilter("all");
+    QCOMPARE(backend.articles().size(), 10);
+    Backend restarted(dir.path());
+    restarted.loadDemo();
+    QCOMPARE(restarted.articles().size(), 10);
+    QVERIFY(restarted.isRead(links.at(0)));
+}
+
+void UutisetTests::sourcesCanBeAddedAndRemoved() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    {
+        Backend backend(dir.path());
+        backend.loadDemo();
+        QCOMPARE(backend.sources().size(), 12);
+
+        QVERIFY(!backend.addSource(QString(), "https://example.org/rss.xml", "local").isEmpty());
+        QVERIFY(!backend.addSource("Testi", "ftp://example.org/rss.xml", "local").isEmpty());
+        QVERIFY(!backend.addSource("Testi", "BBC", "world").isEmpty());
+        QVERIFY(!backend.addSource("Testi", "https://feeds.bbci.co.uk/news/world/rss.xml", "world")
+                     .isEmpty());
+        QCOMPARE(backend.sources().size(), 12);
+
+        // Removing a built-in source takes its headlines with it.
+        QCOMPARE(backend.totalIn("world"), 5);
+        backend.removeSource(QStringLiteral("bbc"));
+        QCOMPARE(backend.sources().size(), 11);
+        QCOMPARE(backend.totalIn("world"), 4);
+        for (const auto &value : backend.articles())
+            QVERIFY(value.toMap().value("sourceId").toString() != QLatin1String("bbc"));
+    }
+
+    // The list outlives the app: the removal is in sources.json, and the
+    // removed source does not come back from the cache.
+    Backend again(dir.path());
+    QCOMPARE(again.sources().size(), 11);
+    for (const auto &value : again.sources())
+        QVERIFY(value.toMap().value("id").toString() != QLatin1String("bbc"));
+}
+

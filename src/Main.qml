@@ -22,6 +22,7 @@ ApplicationWindow {
     Material.roundedScale: theme.radius
 
     property bool helpVisible: false
+    property bool sourcesVisible: false
 
     // Counts and read markers are plain C++ calls, so every binding that uses
     // them also reads `stamp` — the counter the backend bumps whenever the
@@ -50,6 +51,7 @@ ApplicationWindow {
         var stamp = backend.stamp
         return backend.links
     }
+    readonly property int articleCount: backend.articles.length
 
     function articleIndex(link) {
         if (!link)
@@ -100,6 +102,73 @@ ApplicationWindow {
         choose(index)
     }
 
+    // Autoscroll: every ten seconds the next headline comes up on its own.
+    // It only moves the selection — sliding through the list is a look at the
+    // headings, so nothing is marked read and the inbox is left as it was.
+    property bool autoAdvance: false
+    readonly property bool autoRunning: win.autoAdvance && !win.typing
+                                        && !win.helpVisible && win.articleCount > 0
+
+    function preview(index) {
+        var items = backend.articles
+        if (index < 0 || index >= items.length)
+            return
+        lastIndex = index
+        backend.preview(items[index].link)
+        headlineList.positionViewAtIndex(index, ListView.Contain)
+    }
+
+    // The tick: the row after the selected one. The headlines two places above
+    // it leave the list, so the list runs ahead of the reader. At the last
+    // headline there is nothing more to slide to, and autoscroll stops there.
+    function advance() {
+        var items = backend.articles
+        if (items.length === 0)
+            return
+        var index = articleIndex(backend.selectedLink)
+        if (index >= items.length - 1) {
+            win.autoAdvance = false
+            return
+        }
+        preview(index + 1)
+        backend.pruneBehind(backend.selectedLink)
+    }
+
+    Timer {
+        id: autoTimer
+        interval: 10000
+        repeat: true
+        running: win.autoRunning
+        onTriggered: win.advance()
+    }
+
+    // Switching it on shows a headline straight away — waiting ten seconds on
+    // an empty pane would look like the switch did nothing. Switching it on at
+    // the last headline starts again from the top.
+    onAutoAdvanceChanged: {
+        if (!autoAdvance)
+            return
+        if (articleIndex(backend.selectedLink) >= articleCount - 1)
+            preview(0)
+        else
+            advance()
+    }
+
+    function toggleSources() {
+        if (sourcesVisible) {
+            closeSources()
+            return
+        }
+        sourcesVisible = true
+        sourceBar.focusName()
+    }
+
+    function closeSources() {
+        sourceBar.close()
+        sourcesVisible = false
+        win.contentItem.forceActiveFocus()
+    }
+
     function openCurrent() {
         if (backend.selectedLink !== "")
             backend.openCurrent()
@@ -120,6 +189,10 @@ ApplicationWindow {
     function back() {
         if (win.helpVisible) {
             win.helpVisible = false
+            return
+        }
+        if (win.sourcesVisible) {
+            win.closeSources()
             return
         }
         if (searchField.activeFocus || searchField.text !== "" || backend.search !== "") {
@@ -158,7 +231,7 @@ ApplicationWindow {
 
     // One key per job, all of them only while the search box is not taking
     // text — a headline reader should never eat the letters of a search.
-    readonly property bool typing: searchField.activeFocus
+    readonly property bool typing: searchField.activeFocus || sourceBar.typing
 
     Shortcut { sequence: "q"; enabled: !win.typing; context: Qt.ApplicationShortcut; onActivated: Qt.quit() }
     Shortcut { sequence: "?"; context: Qt.ApplicationShortcut; onActivated: win.helpVisible = !win.helpVisible }
@@ -198,6 +271,8 @@ ApplicationWindow {
     Shortcut { sequence: "/"; enabled: !win.typing; context: Qt.ApplicationShortcut; onActivated: win.focusSearch() }
     Shortcut { sequence: "l"; enabled: !win.typing; context: Qt.ApplicationShortcut; onActivated: translator.cycleLanguage() }
     Shortcut { sequence: "u"; enabled: !win.typing; context: Qt.ApplicationShortcut; onActivated: win.toggleRead() }
+    Shortcut { sequence: "a"; enabled: !win.typing; context: Qt.ApplicationShortcut; onActivated: win.autoAdvance = !win.autoAdvance }
+    Shortcut { sequence: "s"; enabled: !win.typing; context: Qt.ApplicationShortcut; onActivated: win.toggleSources() }
     Shortcut { sequence: "1"; enabled: !win.typing; context: Qt.ApplicationShortcut; onActivated: backend.filter = "all" }
     Shortcut { sequence: "2"; enabled: !win.typing; context: Qt.ApplicationShortcut; onActivated: backend.filter = "local" }
     Shortcut { sequence: "3"; enabled: !win.typing; context: Qt.ApplicationShortcut; onActivated: backend.filter = "world" }
@@ -249,6 +324,16 @@ ApplicationWindow {
 
                     Item {
                         Layout.fillWidth: true
+                    }
+
+                    // Autoscroll on: one headline every ten seconds, no click
+                    // needed. Same switch as the `a` key.
+                    Switch {
+                        Layout.alignment: Qt.AlignVCenter
+                        text: qsTr("Autoscroll 10 s")
+                        font.pixelSize: 11
+                        checked: win.autoAdvance
+                        onToggled: win.autoAdvance = checked
                     }
 
                     TextField {
@@ -359,6 +444,13 @@ ApplicationWindow {
                 color: "#1a1e24"
             }
 
+            // ── News sources: add and remove ──────────────────────────────
+            SourceBar {
+                id: sourceBar
+                Layout.fillWidth: true
+                visible: win.sourcesVisible
+            }
+
             // ── Headlines and the story ───────────────────────────────────
             RowLayout {
                 Layout.fillWidth: true
@@ -465,7 +557,9 @@ ApplicationWindow {
                         Layout.alignment: Qt.AlignVCenter
                         text: qsTr("j/k move") + "   ·   " + qsTr("Enter open") + "   ·   "
                               + qsTr("/ search") + "   ·   " + qsTr("u read") + "   ·   "
-                              + qsTr("r refresh") + "   ·   " + qsTr("? keys")
+                              + qsTr("a auto") + "   ·   " + qsTr("s sources") + "   ·   "
+                              + qsTr("r refresh") + "   ·   "
+                              + qsTr("? keys")
                         color: "#5f656e"
                         font.pixelSize: 10
                         elide: Text.ElideRight
