@@ -8,7 +8,7 @@ import QtQuick.Layouts
 Rectangle {
     id: root
 
-    property bool typing: nameField.activeFocus || feedField.activeFocus
+    property bool typing: nameField.activeFocus || feedField.activeFocus || siteField.activeFocus
     property string group: "local"
 
     function focusName() {
@@ -18,8 +18,10 @@ Rectangle {
     function close() {
         nameField.focus = false
         feedField.focus = false
+        siteField.focus = false
         nameField.text = ""
         feedField.text = ""
+        siteField.text = ""
         problem.text = ""
     }
 
@@ -105,6 +107,15 @@ Rectangle {
                 onAccepted: addButton.clicked()
             }
 
+            TextField {
+                id: siteField
+                Layout.preferredWidth: 220
+                placeholderText: qsTr("Site, if there is no feed")
+                font.pixelSize: 12
+                selectByMouse: true
+                onAccepted: addButton.clicked()
+            }
+
             Chip {
                 label: root.group === "local" ? qsTr("Finland") : qsTr("World")
                 onActivated: root.group = root.group === "local" ? "world" : "local"
@@ -115,11 +126,12 @@ Rectangle {
                 text: qsTr("Add source")
                 flat: true
                 onClicked: {
-                    var message = backend.addSource(nameField.text, feedField.text, root.group)
+                    var message = backend.addSource(nameField.text, feedField.text, siteField.text, root.group)
                     problem.text = message
                     if (message === "") {
                         nameField.text = ""
                         feedField.text = ""
+                        siteField.text = ""
                         nameField.forceActiveFocus()
                     }
                 }
@@ -137,7 +149,7 @@ Rectangle {
 
         Text {
             Layout.fillWidth: true
-            text: qsTr("Click a source to remove it. Press Esc to close.")
+            text: qsTr("Give a feed address, or only a site for a source that has no feed. Click a source to remove it. Esc closes.")
             color: "#5f656e"
             font.pixelSize: 10
         }

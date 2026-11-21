@@ -197,18 +197,28 @@ QVariantList Backend::sources() const {
     return sources;
 }
 
-QString Backend::addSource(const QString &name, const QString &feed, const QString &group) {
+QString Backend::addSource(const QString &name, const QString &feed, const QString &site,
+                           const QString &group) {
     const QString title = name.trimmed();
     const QString address = feed.trimmed();
+    const QString homepage = site.trimmed();
     if (title.isEmpty())
         return tr("Give the source a name.");
-    const QUrl url(address);
+
+    // With a feed the site is worked out from it; without one, the site is all
+    // the list gets, and it opens in the browser like CNN and Reuters.
+    const bool linkOnly = address.isEmpty();
+    const QUrl url(linkOnly ? homepage : address);
     if ((url.scheme() != QLatin1String("https") && url.scheme() != QLatin1String("http"))
         || url.host().isEmpty())
-        return tr("The feed address must start with https://");
-    for (const auto &source : std::as_const(m_sources))
-        if (source.feed.compare(address, Qt::CaseInsensitive) == 0)
+        return linkOnly ? tr("Give the site address, or a feed address, starting with https://")
+                        : tr("The feed address must start with https://");
+    for (const auto &source : std::as_const(m_sources)) {
+        if (!linkOnly && source.feed.compare(address, Qt::CaseInsensitive) == 0)
             return tr("That feed is already in the list.");
+        if (linkOnly && source.feed.isEmpty() && source.link.compare(homepage, Qt::CaseInsensitive) == 0)
+            return tr("That site is already in the list.");
+    }
 
     // The badge is the initials of the name, as the built-in ones are.
     const QStringList words = title.split(QLatin1Char(' '), Qt::SkipEmptyParts);
@@ -226,12 +236,19 @@ QString Backend::addSource(const QString &name, const QString &feed, const QStri
     source.badge = badge;
     source.group = group == QLatin1String("local") ? QStringLiteral("local")
                                                    : QStringLiteral("world");
-    source.feed = address;
-    source.link = url.adjusted(QUrl::RemovePath | QUrl::RemoveQuery | QUrl::RemoveFragment)
-                      .toString();
+    source.feed = linkOnly ? QString() : address;
+    source.link = linkOnly ? homepage
+                           : url.adjusted(QUrl::RemovePath | QUrl::RemoveQuery | QUrl::RemoveFragment)
+                                 .toString();
     m_sources.append(source);
     saveSources();
     emit sourcesChanged();
+
+    if (linkOnly) {
+        // Nothing to fetch: the link row is the whole of it.
+        emit articlesChanged();
+        return {};
+    }
 
     // A refresh already under way only knows the feeds it started with, so the
     // new one is fetched on its own and counted in the same batch.

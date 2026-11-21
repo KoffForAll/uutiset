@@ -518,11 +518,26 @@ void UutisetTests::sourcesCanBeAddedAndRemoved() {
         backend.loadDemo();
         QCOMPARE(backend.sources().size(), 12);
 
-        QVERIFY(!backend.addSource(QString(), "https://example.org/rss.xml", "local").isEmpty());
-        QVERIFY(!backend.addSource("Testi", "ftp://example.org/rss.xml", "local").isEmpty());
-        QVERIFY(!backend.addSource("Testi", "BBC", "world").isEmpty());
-        QVERIFY(!backend.addSource("Testi", "https://feeds.bbci.co.uk/news/world/rss.xml", "world")
+        QVERIFY(!backend.addSource(QString(), "https://example.org/rss.xml", QString(), "local").isEmpty());
+        QVERIFY(!backend.addSource("Testi", "ftp://example.org/rss.xml", QString(), "local").isEmpty());
+        QVERIFY(!backend.addSource("Testi", "BBC", QString(), "world").isEmpty());
+        QVERIFY(!backend.addSource("Testi", "https://feeds.bbci.co.uk/news/world/rss.xml", QString(), "world")
                      .isEmpty());
+        QCOMPARE(backend.sources().size(), 12);
+
+        // A site without a feed is only a link: it shows in the link row, and
+        // with no feed there is nothing to fetch.
+        QVERIFY(!backend.addSource("Plain site", QString(), QString(), "world").isEmpty());
+        QVERIFY(!backend.addSource("Plain site", QString(), "not a url", "world").isEmpty());
+        QCOMPARE(backend.sources().size(), 12);
+        QVERIFY(backend.addSource("Plain site", QString(), "https://example.org/news", "world").isEmpty());
+        QCOMPARE(backend.sources().size(), 13);
+        bool inLinks = false;
+        for (const auto &value : backend.links())
+            inLinks = inLinks || value.toMap().value("name").toString() == QLatin1String("Plain site");
+        QVERIFY(inLinks);
+        QVERIFY(!backend.addSource("Toinen", QString(), "https://example.org/news", "world").isEmpty());
+        backend.removeSource(backend.sources().last().toMap().value("id").toString());
         QCOMPARE(backend.sources().size(), 12);
 
         // Removing a built-in source takes its headlines with it.

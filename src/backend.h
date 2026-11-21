@@ -71,9 +71,11 @@ public:
     QVariantList sources() const;
 
     Q_INVOKABLE void refresh();
+    // Adds a feed, or with an empty feed a site that only opens in the browser.
     // Returns an empty string when the source was added, otherwise what is wrong
     // with it, for the bar to show.
-    Q_INVOKABLE QString addSource(const QString &name, const QString &feed, const QString &group);
+    Q_INVOKABLE QString addSource(const QString &name, const QString &feed, const QString &site,
+                                  const QString &group);
     Q_INVOKABLE void removeSource(const QString &id);
     // Autoscroll has moved on: the headlines two or more places above `link`
     // are marked read and leave the list.

@@ -38,6 +38,8 @@ instead of filling the list.
 The list is editable with `s`, which opens a bar above the headlines. The
 sources in use sit there as chips; click one to remove it. The line underneath
 adds a source: a name, its RSS feed address (`https://…`), and Finland or World.
+A source with no feed can be added with just its site address; it goes in the
+link row and opens in the browser, like CNN and Reuters.
 The feed address is what gets fetched, and the link row takes the site's
 front page from it. Changes are kept in `sources.json` next to the cache, and
 the built-in list above is used until that file is written. Each source carries

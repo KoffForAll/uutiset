@@ -16,11 +16,23 @@
   "Demo content — made up headlines": "Demosisältöä — keksittyjä otsikoita",
   "updated %1": "päivitetty %1",
   "%1 updated · %2 failed": "%1 päivitetty · %2 epäonnistui",
-  "%n feed updated": { "one": "%n syöte päivitetty", "other": "%n syötettä päivitetty" },
+  "%n feed updated": {
+    "one": "%n syöte päivitetty",
+    "other": "%n syötettä päivitetty"
+  },
   "now": "nyt",
-  "%n min": { "one": "%n min", "other": "%n min" },
-  "%n h": { "one": "%n h", "other": "%n h" },
-  "%n d": { "one": "%n pv", "other": "%n pv" },
+  "%n min": {
+    "one": "%n min",
+    "other": "%n min"
+  },
+  "%n h": {
+    "one": "%n h",
+    "other": "%n h"
+  },
+  "%n d": {
+    "one": "%n pv",
+    "other": "%n pv"
+  },
   "Pick a headline": "Valitse otsikko",
   "The story opens here as the feed wrote it. Press Enter to read the whole thing on the publisher's site.": "Juttu avautuu tähän sellaisena kuin syöte sen kirjoitti. Paina Enter lukeaksesi koko jutun julkaisijan sivustolta.",
   "This feed carries no excerpt — the story is on the publisher's site.": "Tässä syötteessä ei ole lyhennelmää — juttu on julkaisijan sivustolla.",
@@ -54,8 +66,11 @@
   "Source name": "Lähteen nimi",
   "RSS feed address, https://…": "RSS-syötteen osoite, https://…",
   "Add source": "Lisää lähde",
-  "Click a source to remove it. Press Esc to close.": "Poista lähde klikkaamalla sitä. Sulje Esc-näppäimellä.",
   "Give the source a name.": "Anna lähteelle nimi.",
   "The feed address must start with https://": "Syötteen osoitteen pitää alkaa https://",
-  "That feed is already in the list.": "Tämä syöte on jo listalla."
+  "That feed is already in the list.": "Tämä syöte on jo listalla.",
+  "Site, if there is no feed": "Sivusto, jos syötettä ei ole",
+  "Give a feed address, or only a site for a source that has no feed. Click a source to remove it. Esc closes.": "Anna syötteen osoite, tai pelkkä sivusto lähteelle, jolla ei ole syötettä. Poista lähde klikkaamalla sitä. Esc sulkee.",
+  "Give the site address, or a feed address, starting with https://": "Anna sivuston osoite tai syötteen osoite, joka alkaa https://",
+  "That site is already in the list.": "Tämä sivusto on jo listalla."
 }
