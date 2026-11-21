@@ -10,7 +10,6 @@
         <file alias="MobileMain.qml">MobileMain.qml</file>
         <file alias="MobileRow.qml">MobileRow.qml</file>
         <file alias="format.js">format.js</file>
-        <file alias="mobilelogic.js">mobilelogic.js</file>
         <file alias="demo.json">demo.json</file>
         <file alias="i18n/en.json">i18n/en.json</file>
         <file alias="i18n/fi.json">i18n/fi.json</file>

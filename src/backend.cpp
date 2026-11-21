@@ -293,6 +293,22 @@ void Backend::pruneBehind(const QString &link) {
     emit articlesChanged();
 }
 
+void Backend::markReadAbove(const QString &link) {
+    int index = -1;
+    for (int i = 0; i < m_articles.size(); ++i) {
+        if (m_articles.at(i).toMap().value(QStringLiteral("link")).toString() == link) {
+            index = i;
+            break;
+        }
+    }
+    if (index <= 0)
+        return;
+    for (int i = 0; i < index; ++i)
+        markRead(m_articles.at(i).toMap().value(QStringLiteral("link")).toString());
+    rebuild();
+    emit articlesChanged();
+}
+
 QString Backend::sourceName(const QString &id) const {
     for (const auto &source : std::as_const(m_sources))
         if (source.id == id)

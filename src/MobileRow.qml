@@ -26,7 +26,7 @@ Item {
         }
     }
 
-    // A quiet accent edge marks the headline autoscroll is showing.
+    // A quiet accent edge marks the headline that was opened last.
     Rectangle {
         width: 3
         height: parent.height

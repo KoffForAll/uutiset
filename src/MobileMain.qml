@@ -1,18 +1,19 @@
-// uutiset on a phone: the same feeds and the same ten-second slide as the
-// desktop window, but one full-width list instead of a list beside a reading
-// pane. Tapping a headline opens the story in the browser.
+// uutiset on a phone: the same feeds as the desktop window, as one full-width
+// list. Tapping a headline opens the story in the browser. The top bar slides
+// away while the list scrolls down and comes back as soon as it scrolls up.
 
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
-import "mobilelogic.js" as Mobile
 
 ApplicationWindow {
     id: win
 
-    width: 420
-    height: 900
+    // On a phone the window is the screen, so it follows rotation and display
+    // scaling. The desktop preview keeps a phone-sized window.
+    width: Qt.platform.os === "android" ? Screen.width : 420
+    height: Qt.platform.os === "android" ? Screen.height : 900
     visible: true
     title: "Uutiset maailmalta"
     color: "#0b0c0f"
@@ -44,355 +45,316 @@ ApplicationWindow {
         var stamp = backend.stamp
         return backend.links
     }
-    readonly property int articleCount: backend.articles.length
-
-    // ── Autoscroll ───────────────────────────────────────────────────────
-    // Every ten seconds the next headline comes up on its own. It only moves
-    // the selection: sliding through the list is a look at the headings, so
-    // nothing is marked read. Tapping a headline is what marks it read.
-    property bool autoAdvance: false
-    // The browser has taken the screen; the slide waits until the reader comes
-    // back to the app.
-    property bool awayReading: false
-    readonly property bool typing: searchField.activeFocus
-    readonly property bool autoRunning: win.autoAdvance && !win.typing
-                                        && !(win.awayReading && !win.active)
-                                        && win.articleCount > 0
-
-    function previewIndex(index) {
-        var items = backend.articles
-        if (index < 0 || index >= items.length)
-            return
-        backend.preview(items[index].link)
-        list.positionViewAtIndex(index, ListView.Contain)
-    }
-
-    // The tick: the row after the selected one. At the last headline there is
-    // nothing more to slide to, and autoscroll stops there.
-    function advance() {
-        var next = Mobile.nextIndex(backend.articles, backend.selectedLink)
-        if (next < 0) {
-            win.autoAdvance = false
-            return
-        }
-        previewIndex(next)
-    }
-
-    // Switching it on shows a headline straight away — waiting ten seconds on
-    // an empty screen would look like the switch did nothing.
-    onAutoAdvanceChanged: {
-        if (!win.autoAdvance)
-            return
-        var start = Mobile.startIndex(backend.articles, backend.selectedLink)
-        if (start >= 0)
-            previewIndex(start)
-    }
-
-    Timer {
-        interval: 10000
-        repeat: true
-        running: win.autoRunning
-        onTriggered: win.advance()
-    }
+    // The top bar slides away while the list scrolls down and comes back as
+    // soon as it scrolls up or reaches the top.
+    property bool barShown: true
 
     // Tapping a headline opens the story on the publisher's site. The story
     // counts as read once it is opened, exactly like Enter on the desktop.
     function openArticle(link) {
         if (!link)
             return
-        if (searchField.activeFocus)
-            searchField.focus = false
-        win.awayReading = true
         backend.preview(link)
         backend.openCurrent()
     }
 
-    onActiveChanged: if (active) win.awayReading = false
-
-    // Keep the chosen headline in view when the feeds or the filter change.
-    function syncList() {
-        var index = Mobile.indexOfLink(backend.articles, backend.selectedLink)
-        if (index >= 0)
-            list.positionViewAtIndex(index, ListView.Contain)
+    // Headlines scrolled past are read and leave the list. The top visible
+    // headline stays where it was, so the list does not jump.
+    function markScrolledPast() {
+        var visibleTop = list.contentY + (win.barShown ? topBar.height : 0)
+        var row = list.indexAt(list.width / 2, visibleTop + 1)
+        if (row <= 0)
+            return
+        var link = backend.articles[row].link
+        backend.markReadAbove(link)
+        Qt.callLater(function () {
+            var items = backend.articles
+            for (var i = 0; i < items.length; ++i) {
+                if (items[i].link === link) {
+                    list.positionViewAtIndex(i, ListView.Beginning)
+                    if (win.barShown)
+                        list.contentY -= topBar.height
+                    return
+                }
+            }
+        })
     }
 
-    Connections {
-        target: backend
-        function onArticlesChanged() {
-            Qt.callLater(win.syncList)
-        }
-    }
+    ListView {
+        id: list
 
-    ColumnLayout {
+        property real lastY: 0
+
         anchors.fill: parent
+        clip: true
+        model: backend.articles
+        boundsBehavior: Flickable.StopAtBounds
         spacing: 0
 
-        // ── Header ────────────────────────────────────────────────────────
-        Item {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 62
+        // Keeps the first headline below the top bar.
+        header: Item {
+            width: list.width
+            height: topBar.height
+        }
 
-            Column {
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.leftMargin: 16
-                anchors.rightMargin: 16
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 2
+        // Only a finger moving the list counts; feeds arriving also shift
+        // contentY, and that must not hide the bar.
+        onMovementEnded: win.markScrolledPast()
 
-                Text {
-                    text: "Uutiset maailmalta"
-                    color: "#f2f4f8"
-                    font.pixelSize: 17
-                    font.weight: Font.DemiBold
-                }
+        onContentYChanged: {
+            var dy = contentY - lastY
+            lastY = contentY
+            if (!dragging && !flicking)
+                return
+            if (atYBeginning)
+                win.barShown = true
+            else if (dy > 6)
+                win.barShown = false
+            else if (dy < -6)
+                win.barShown = true
+        }
 
-                Text {
-                    width: parent.width
-                    text: {
-                        var status = backend.status
-                        if (backend.lastUpdated !== "")
-                            status += " · " + qsTr("updated %1").arg(backend.lastUpdated)
-                        return status
-                    }
-                    color: backend.loading ? theme.accent : "#767c85"
-                    font.pixelSize: 11
-                    elide: Text.ElideRight
-                }
+        ScrollBar.vertical: ScrollBar {
+            policy: list.contentHeight > list.height ? ScrollBar.AsNeeded
+                                                     : ScrollBar.AlwaysOff
+        }
+
+        delegate: MobileRow {
+            width: list.width
+            article: modelData
+            selected: backend.selectedLink === (modelData.link || "")
+            read: {
+                var stamp = backend.stamp
+                return backend.isRead(modelData.link)
             }
+            onActivated: win.openArticle(modelData.link)
+        }
+    }
 
-            Button {
-                anchors.right: parent.right
-                anchors.rightMargin: 8
-                anchors.verticalCenter: parent.verticalCenter
-                text: qsTr("+ Source")
-                flat: true
-                font.pixelSize: 12
-                onClicked: addDialog.open()
+    Column {
+        anchors.centerIn: list
+        width: list.width - 64
+        spacing: 8
+        visible: backend.articles.length === 0
+
+        Text {
+            width: parent.width
+            horizontalAlignment: Text.AlignHCenter
+            text: {
+                if (backend.loading)
+                    return qsTr("Loading feeds…")
+                if (win.unreadAll + win.readAll === 0)
+                    return qsTr("No headlines yet")
+                return qsTr("All caught up")
+            }
+            color: "#9aa0a9"
+            font.pixelSize: 13
+            wrapMode: Text.WordWrap
+        }
+
+        Text {
+            width: parent.width
+            horizontalAlignment: Text.AlignHCenter
+            visible: !backend.loading
+            text: (win.unreadAll + win.readAll > 0 && !backend.showRead)
+                  ? qsTr("Tap “Read shown” to see what you have read.")
+                  : qsTr("Tap Refresh to fetch the feeds.")
+            color: "#5f656e"
+            font.pixelSize: 11
+            wrapMode: Text.WordWrap
+        }
+    }
+
+    // ── Top bar ───────────────────────────────────────────────────────────
+    Rectangle {
+        id: topBar
+
+        z: 2
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: bar.implicitHeight + 24
+        y: win.barShown ? 0 : -height
+        color: "#0b0c0f"
+
+        Behavior on y {
+            NumberAnimation {
+                duration: 180
+                easing.type: Easing.OutCubic
             }
         }
 
-        Rectangle {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 1
-            color: "#1a1e24"
-        }
+        Column {
+            id: bar
 
-        // ── Search and refresh ────────────────────────────────────────────
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.leftMargin: 16
-            Layout.rightMargin: 16
-            Layout.topMargin: 10
-            spacing: 6
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.leftMargin: 16
+            anchors.rightMargin: 16
+            anchors.topMargin: 12
+            spacing: 10
 
-            TextField {
-                id: searchField
-                Layout.fillWidth: true
-                placeholderText: qsTr("Search headlines")
-                font.pixelSize: 13
-                selectByMouse: true
-                onTextChanged: backend.search = text
-                onAccepted: focus = false
-            }
-
-            Button {
-                Layout.alignment: Qt.AlignVCenter
-                text: searchField.text !== "" ? "✕" : qsTr("Refresh")
-                enabled: searchField.text !== "" || !backend.loading
-                flat: true
-                font.pixelSize: 12
-                onClicked: {
-                    if (searchField.text !== "") {
-                        searchField.text = ""
-                        backend.search = ""
-                    } else {
-                        backend.refresh()
-                    }
-                }
-            }
-        }
-
-        // ── Filters ───────────────────────────────────────────────────────
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.leftMargin: 16
-            Layout.rightMargin: 16
-            Layout.topMargin: 10
-            spacing: 8
-
-            Chip {
-                label: qsTr("All")
-                count: win.unreadAll
-                current: backend.filter === "all"
-                onActivated: backend.filter = "all"
-            }
-            Chip {
-                label: qsTr("Finland")
-                count: win.unreadLocal
-                current: backend.filter === "local"
-                onActivated: backend.filter = "local"
-            }
-            Chip {
-                label: qsTr("World")
-                count: win.unreadWorld
-                current: backend.filter === "world"
-                onActivated: backend.filter = "world"
-            }
-
-            Item {
-                Layout.fillWidth: true
-            }
-
-            Chip {
-                label: backend.showRead ? qsTr("Read shown") : qsTr("Unread only")
-                count: backend.showRead ? win.readAll : -1
-                current: backend.showRead
-                onActivated: backend.showRead = !backend.showRead
-            }
-        }
-
-        // ── Sites that only have a front page ─────────────────────────────
-        Item {
-            Layout.fillWidth: true
-            Layout.preferredHeight: win.linkSources.length > 0 ? 40 : 0
-            visible: win.linkSources.length > 0
-
-            ListView {
-                anchors.fill: parent
-                anchors.leftMargin: 16
-                anchors.rightMargin: 16
-                orientation: ListView.Horizontal
+            RowLayout {
+                width: parent.width
                 spacing: 8
-                clip: true
-                model: win.linkSources
 
-                delegate: Rectangle {
-                    y: 6
-                    width: linkLabel.implicitWidth + 20
-                    height: 28
-                    radius: Math.min(6, Math.max(3, theme.radius))
-                    color: linkHover.hovered ? "#191c22" : "transparent"
-                    border.width: 1
-                    border.color: linkHover.hovered ? "#2e333c" : "#20242b"
+                Column {
+                    Layout.fillWidth: true
+                    spacing: 2
 
                     Text {
-                        id: linkLabel
-                        anchors.centerIn: parent
-                        text: modelData.name + " ↗"
-                        color: linkHover.hovered ? "#d6dae1" : "#9aa0a9"
+                        text: "Uutiset maailmalta"
+                        color: "#f2f4f8"
+                        font.pixelSize: 17
+                        font.weight: Font.DemiBold
+                    }
+
+                    Text {
+                        width: parent.width
+                        text: {
+                            var status = backend.status
+                            if (backend.lastUpdated !== "")
+                                status += " · " + qsTr("updated %1").arg(backend.lastUpdated)
+                            return status
+                        }
+                        color: backend.loading ? theme.accent : "#767c85"
                         font.pixelSize: 11
-                    }
-
-                    HoverHandler {
-                        id: linkHover
-                    }
-
-                    TapHandler {
-                        onTapped: backend.openUrl(modelData.link)
+                        elide: Text.ElideRight
                     }
                 }
-            }
-        }
 
-        // ── Autoscroll ────────────────────────────────────────────────────
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.leftMargin: 16
-            Layout.rightMargin: 16
-            spacing: 8
+                Button {
+                    text: qsTr("Sources")
+                    flat: true
+                    font.pixelSize: 12
+                    onClicked: sourcesDialog.open()
+                }
 
-            Switch {
-                Layout.alignment: Qt.AlignVCenter
-                text: qsTr("Autoscroll 10 s")
-                font.pixelSize: 11
-                checked: win.autoAdvance
-                onToggled: win.autoAdvance = checked
-            }
-
-            Item {
-                Layout.fillWidth: true
+                Button {
+                    text: qsTr("Refresh")
+                    flat: true
+                    font.pixelSize: 12
+                    enabled: !backend.loading
+                    onClicked: backend.refresh()
+                }
             }
 
-            Text {
-                Layout.alignment: Qt.AlignVCenter
-                visible: win.autoAdvance && win.typing
-                text: qsTr("paused while typing")
-                color: "#5f656e"
-                font.pixelSize: 10
+            Flow {
+                width: parent.width
+                spacing: 8
+
+                Chip {
+                    label: qsTr("All")
+                    count: win.unreadAll
+                    current: backend.filter === "all"
+                    onActivated: backend.filter = "all"
+                }
+                Chip {
+                    label: qsTr("Finland")
+                    count: win.unreadLocal
+                    current: backend.filter === "local"
+                    onActivated: backend.filter = "local"
+                }
+                Chip {
+                    label: qsTr("World")
+                    count: win.unreadWorld
+                    current: backend.filter === "world"
+                    onActivated: backend.filter = "world"
+                }
+                Chip {
+                    label: backend.showRead ? qsTr("Read shown") : qsTr("Unread only")
+                    count: backend.showRead ? win.readAll : -1
+                    current: backend.showRead
+                    onActivated: backend.showRead = !backend.showRead
+                }
+            }
+
+            // Sites that only have a front page open in the browser.
+            Flow {
+                width: parent.width
+                spacing: 8
+                visible: win.linkSources.length > 0
+
+                Repeater {
+                    model: win.linkSources
+
+                    delegate: Rectangle {
+                        width: linkLabel.implicitWidth + 20
+                        height: 28
+                        radius: Math.min(6, Math.max(3, theme.radius))
+                        color: linkHover.hovered ? "#191c22" : "transparent"
+                        border.width: 1
+                        border.color: linkHover.hovered ? "#2e333c" : "#20242b"
+
+                        Text {
+                            id: linkLabel
+                            anchors.centerIn: parent
+                            text: modelData.name + " ↗"
+                            color: linkHover.hovered ? "#d6dae1" : "#9aa0a9"
+                            font.pixelSize: 11
+                        }
+
+                        HoverHandler {
+                            id: linkHover
+                        }
+
+                        TapHandler {
+                            onTapped: backend.openUrl(modelData.link)
+                        }
+                    }
+                }
             }
         }
 
         Rectangle {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 1
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            height: 1
             color: "#1a1e24"
         }
+    }
 
-        // ── Headlines ─────────────────────────────────────────────────────
-        Item {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
+    // ── Sources: list with remove buttons, and adding ─────────────────────
+    Dialog {
+        id: sourcesDialog
 
-            ListView {
-                id: list
-                anchors.fill: parent
-                clip: true
-                model: backend.articles
-                boundsBehavior: Flickable.StopAtBounds
-                spacing: 0
+        parent: Overlay.overlay
+        modal: true
+        title: qsTr("Sources")
+        width: Math.min(win.width - 32, 380)
+        height: Math.min(win.height - 160, 520)
+        x: Math.round((parent.width - width) / 2)
+        y: Math.round((parent.height - height) / 2)
+        standardButtons: Dialog.Close
 
-                ScrollBar.vertical: ScrollBar {
-                    policy: list.contentHeight > list.height ? ScrollBar.AsNeeded
-                                                             : ScrollBar.AlwaysOff
-                }
+        contentItem: ListView {
+            clip: true
+            spacing: 4
+            model: backend.sources
 
-                delegate: MobileRow {
-                    width: list.width
-                    article: modelData
-                    selected: backend.selectedLink === (modelData.link || "")
-                    read: {
-                        var stamp = backend.stamp
-                        return backend.isRead(modelData.link)
-                    }
-                    onActivated: win.openArticle(modelData.link)
-                }
+            header: Button {
+                text: qsTr("Add source")
+                flat: true
+                onClicked: addDialog.open()
             }
 
-            Column {
-                anchors.centerIn: parent
-                width: parent.width - 64
+            delegate: RowLayout {
+                width: ListView.view.width
                 spacing: 8
-                visible: backend.articles.length === 0
 
                 Text {
-                    width: parent.width
-                    horizontalAlignment: Text.AlignHCenter
-                    text: {
-                        if (backend.loading)
-                            return qsTr("Loading feeds…")
-                        if (backend.search !== "")
-                            return qsTr("No headline matches “%1”").arg(backend.search)
-                        if (win.unreadAll + win.readAll === 0)
-                            return qsTr("No headlines yet")
-                        return qsTr("All caught up")
-                    }
-                    color: "#9aa0a9"
-                    font.pixelSize: 13
-                    wrapMode: Text.WordWrap
+                    Layout.fillWidth: true
+                    text: modelData.name
+                    color: "#e8ebf0"
+                    font.pixelSize: 14
+                    elide: Text.ElideRight
                 }
 
-                Text {
-                    width: parent.width
-                    horizontalAlignment: Text.AlignHCenter
-                    visible: !backend.loading
-                    text: backend.search !== "" ? qsTr("Clear the search to see every headline.")
-                          : (win.unreadAll + win.readAll > 0 && !backend.showRead)
-                            ? qsTr("Tap “Read shown” to see what you have read.")
-                            : qsTr("Tap Refresh to fetch the feeds.")
-                    color: "#5f656e"
-                    font.pixelSize: 11
-                    wrapMode: Text.WordWrap
+                Button {
+                    text: qsTr("Remove")
+                    flat: true
+                    onClicked: backend.removeSource(modelData.id)
                 }
             }
         }
@@ -403,6 +365,7 @@ ApplicationWindow {
     // on its own, are enough; the feed is fetched right away.
     Dialog {
         id: addDialog
+
         parent: Overlay.overlay
         modal: true
         title: qsTr("Add source")

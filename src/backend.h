@@ -80,6 +80,9 @@ public:
     // Autoscroll has moved on: the headlines two or more places above `link`
     // are marked read and leave the list.
     Q_INVOKABLE void pruneBehind(const QString &link);
+    // Phone scrolling: every headline above `link` is marked read and leaves
+    // the list, so what was scrolled past is done.
+    Q_INVOKABLE void markReadAbove(const QString &link);
     Q_INVOKABLE void select(const QString &link);
     // Moves the selection without marking the headline read: autoscroll slides
     // through the list, it does not empty the inbox.

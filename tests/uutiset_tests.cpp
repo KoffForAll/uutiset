@@ -46,6 +46,7 @@ private slots:
     void linkOnlySourcesStayLinkOnly();
     void selectionMarksReadAndPersists();
     void previewKeepsHeadlineUnread();
+    void markReadAboveClearsOnlyWhatIsAbove();
     void pruningHidesHeadlinesTwoPlacesUp();
     void sourcesCanBeAddedAndRemoved();
     void headlinesOlderThanTwoDaysAreLeftOut();
@@ -473,6 +474,28 @@ void UutisetTests::languageOverrideCycles() {
 
 QTEST_MAIN(UutisetTests)
 #include "uutiset_tests.moc"
+
+void UutisetTests::markReadAboveClearsOnlyWhatIsAbove() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    Backend backend(dir.path());
+    backend.loadDemo();
+
+    QStringList links;
+    for (const auto &value : backend.articles())
+        links.append(value.toMap().value("link").toString());
+    QVERIFY(links.size() > 3);
+
+    // The first row has nothing above it.
+    backend.markReadAbove(links.at(0));
+    QCOMPARE(backend.readIn("all"), 0);
+
+    backend.markReadAbove(links.at(2));
+    QVERIFY(backend.isRead(links.at(0)));
+    QVERIFY(backend.isRead(links.at(1)));
+    QVERIFY(!backend.isRead(links.at(2)));
+    QCOMPARE(backend.articles().first().toMap().value("link").toString(), links.at(2));
+}
 
 void UutisetTests::pruningHidesHeadlinesTwoPlacesUp() {
     QTemporaryDir dir;
