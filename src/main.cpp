@@ -54,7 +54,17 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("translator", &translator);
     engine.rootContext()->setContextProperty("theme", &theme);
     engine.rootContext()->setContextProperty("backend", &backend);
-    engine.load(QUrl("qrc:/Main.qml"));
+    // The phone has no room for a list beside a reading pane, so it gets the
+    // one-column window. Everything below the QML is the same code.
+    // UUTISET_MOBILE=1 loads that same phone window on the desktop, which is
+    // how the mobile layout gets checked without an Android device.
+#ifdef Q_OS_ANDROID
+    engine.load(QUrl("qrc:/MobileMain.qml"));
+#else
+    const bool mobile = !qEnvironmentVariable("UUTISET_MOBILE").isEmpty()
+        && qEnvironmentVariable("UUTISET_MOBILE") != "0";
+    engine.load(QUrl(mobile ? "qrc:/MobileMain.qml" : "qrc:/Main.qml"));
+#endif
     if (engine.rootObjects().isEmpty())
         return 1;
 
