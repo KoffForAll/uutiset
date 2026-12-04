@@ -121,3 +121,7 @@ MIT. The application skeleton follows the Omarchy app templates from Omacut and
 Monologue (MIT, David Heinemeier Hansson) — see `LICENSE`. Headlines and images
 belong to the publishers; the app stores only what their public feeds publish
 and always links to the original.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
