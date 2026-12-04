@@ -19,14 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
----
-
-The application skeleton — the theme reader, the translator, the build and
-test scripts, the PKGBUILD and the desktop entry — follows the Omarchy app
-templates from Omacut and Monologue, copyright David Heinemeier Hansson,
-released under the MIT license.
-
-Headlines, excerpts and images belong to the publishers they link to. This
-app stores only what their public feeds hand out and always opens the original
-article in the browser.

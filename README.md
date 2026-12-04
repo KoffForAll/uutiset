@@ -92,7 +92,9 @@ override.
 
 ## Build
 
-Qt 6, qmake, make:
+Needs Qt 6 (`qt6-base`, `qt6-declarative`, `qt6-wayland`), `gcc` and `make` —
+on Arch: `pacman -S --needed qt6-base qt6-declarative qt6-wayland gcc make`.
+qmake, not CMake:
 
 ```sh
 ./bin/build          # into build/
@@ -108,7 +110,7 @@ Ilta-Sanomat and Iltalehti output rather than a hand-written ideal.
 ## Install
 
 ```sh
-./bin/install        # ./bin/build, then makepkg -fsi in pkgbuild/
+./bin/install        # ./bin/build, then makepkg -fsi in pkgbuild/ (Arch)
 ```
 
 That installs `uutiset` to `/usr/bin`, the entry to
